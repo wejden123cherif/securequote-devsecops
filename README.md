@@ -5,13 +5,14 @@ technical assessment. Version: **0.1.0**.
 
 **The pricing model is a demonstration, not a real insurance pricing system or
 an insurance offer.** No customer data is stored, and no external services are
-called. The project contains the API, its unit/API tests, and Phase 2 secure
-containerization.
+called. The project contains the API, its tests, secure containerization, and a
+Phase 3 DevSecOps workflow for validation and signed image delivery.
 
 ## Project structure
 
 ```text
 securequote-devsecops/
+├── .github/workflows/devsecops.yml
 ├── app/
 │   ├── __init__.py
 │   ├── main.py
@@ -19,7 +20,11 @@ securequote-devsecops/
 │   └── services.py
 ├── tests/
 │   ├── __init__.py
-│   └── test_app.py
+│   ├── test_app.py
+│   ├── test_security_policy.py
+│   └── test_security_gate.py
+├── scripts/                 # CI orchestration, policy, evidence, image delivery
+├── security/                # Tool pins, local rules, vendored schemas, guide
 ├── requirements.txt
 ├── requirements-dev.txt
 ├── Dockerfile
@@ -40,6 +45,9 @@ securequote-devsecops/
 - `Dockerfile`: two-stage build, pinned Python base, non-root runtime, health check.
 - `.dockerignore`: permits only the exact files required by the build.
 - `compose.yaml`: one local service with runtime security restrictions.
+- `.github/workflows/devsecops.yml`: six-job security and image delivery workflow.
+- `scripts/`: small Python CI helpers and independently testable policy logic.
+- `security/`: pinned tools, reviewed Semgrep rules, offline SBOM schemas, and guide.
 - `.gitignore`: excludes the virtual environment, caches, local secrets, and logs.
 - `README.md`: setup, API usage, and implementation explanation.
 
@@ -86,8 +94,9 @@ Direct versions are pinned to published stable releases verified on PyPI:
 AnyIO's Pytest plugin runs the asynchronous HTTPX API tests with asyncio; AnyIO
 is also required by FastAPI.
 Transitive dependencies are resolved by pip; these files are not a complete
-dependency lock. No vulnerability scan has been performed or security guarantee
-made. Dependency scanning belongs to a later assessment phase.
+dependency lock. Version pins do not imply absence of vulnerabilities. Phase 3
+adds scanning and explicit evidence/error handling without a vulnerability-free
+guarantee.
 
 ## Run locally
 
@@ -533,3 +542,230 @@ Python still includes its own pip outside that environment. These inventory and
 history checks help review image contents but are not a secret scanner or
 vulnerability audit. The image size must be measured from a successful build;
 no final size is assumed in advance.
+
+## DevSecOps CI and secure image delivery (Phase 3)
+
+The workflow runs on every push, pull request update, and manual dispatch. It
+uses GitHub-hosted Ubuntu 24.04 runners. This implementation has not been pushed
+or executed on GitHub automatically; local validation does not prove a successful
+GitHub Actions run, registry publication, or OIDC signature verification.
+
+```mermaid
+flowchart LR
+  E[Push / pull request / manual] --> A[application-tests]
+  E --> S[secret-scanning]
+  E --> T[static-analysis]
+  E --> C[container-security]
+  A --> G[security-gate]
+  S --> G
+  T --> G
+  C --> G
+  G --> P[publish-sign: trusted main push only]
+  C -. checksummed exact image archive .-> P
+```
+
+| Job | Purpose and evidence |
+| --- | --- |
+| `application-tests` | Python 3.12, existing requirements, `pip check`, all application/policy tests, JUnit XML. |
+| `secret-scanning` | Open-source Gitleaks CLI scans checked-out source and available full Git history, including the PR head and merge candidate. Reports redact all matched values. |
+| `static-analysis` | Semgrep Community Edition scans `app/` with reviewed local rules; Hadolint scans `Dockerfile`. JSON results omit source snippets. No hosted Semgrep service or token. |
+| `container-security` | Validates Compose, builds once, records a commit-specific tag and image ID, verifies image defaults and the running process, then runs Trivy, Syft and Grype. |
+| `security-gate` | Runs after all four jobs even after failures unless cancelled. Checks actual job results, artifact checksums, commit/run associations, and mandatory report contents; recomputes policies. |
+| `publish-sign` | Only after a successful gate on a push to this repository's `main`: verifies/loads the exported image, pushes to GHCR, signs its digest with GitHub OIDC, and verifies the exact workflow identity and issuer. |
+
+The first four jobs have no dependencies and can run in parallel. A failed
+runtime or Trivy policy result is recorded without short-circuiting Syft/Grype.
+Missing binaries, scan errors, invalid JSON, invalid SBOMs, and missing artifacts
+are errors, never zero findings. A cancelled workflow cannot publish.
+
+### Blocking decisions
+
+| Control | Findings policy | Execution/evidence errors |
+| --- | --- | --- |
+| Application and policy tests | Any failing test blocks. | Block. |
+| Gitleaks source/history scans | Any detected secret blocks. | Block. |
+| Compose build/runtime/default user | Any failed mandatory check blocks. | Block. |
+| Trivy | Only CRITICAL findings with a non-empty available fixed version block. | Block. |
+| Syft/CycloneDX | Must contain valid inventory of OS and expected Python packages. | Block. |
+| Grype analyzing Syft's SBOM | All vulnerability findings are informational. | Block: scan evidence remains mandatory. |
+| Semgrep and Hadolint | Bonus findings are informational. | Block: an unsuccessful scan is not a clean result. |
+
+Trivy first writes its **complete** JSON report with UNKNOWN, LOW, MEDIUM, HIGH
+and CRITICAL findings, including unfixed vulnerabilities. A separate Python
+policy evaluates severity and fixed-version fields. It does not use a globally
+filtered `--ignore-unfixed` evidence report. Grype has no fail-on-severity option.
+
+Syft inventories components; it does not identify vulnerabilities. The BOM is
+validated offline against the vendored official CycloneDX 1.6/1.7 JSON schemas,
+then checked for expected Debian and Python packages. Grype consumes this actual
+`sbom.cdx.json`, rather than performing a second independent image scan.
+
+### Exact image and release identity
+
+The container job builds `securequote:1.0.0` once and records its local image ID.
+It adds `securequote:sha-<commit>` without rebuilding. Runtime validation and
+Trivy/Syft use that same image ID. The SBOM and Grype evidence are associated with
+that build in checksummed metadata. After container controls pass, eligible main
+pushes export that exact ID with `docker save` into a one-day transfer artifact.
+Before export, a second redacted Gitleaks check of current source must pass, so
+detected current secrets are not copied into an uploaded image archive. The
+dedicated full-history secret job still determines the final global gate.
+This archive is intermediate build output, not an approved release; publication
+still waits for the global tests/secrets/static/evidence gate.
+
+The release job checks the archive's SHA256 and the gate-approved image ID,
+loads it, verifies the ID again, and tags it as:
+
+```text
+ghcr.io/wejden123cherif/securequote-devsecops:sha-<full-source-commit>
+```
+
+It does not rebuild or publish `latest`. It captures the digest returned by the
+actual push and checks the remote manifest's config digest against the scanned
+local image ID. A local image ID and a registry manifest digest are different
+identifiers; both are recorded for their respective checks.
+
+Pushing and signing are separate operations. Until Cosign signing **and**
+verification succeed, publication metadata says `PUSHED_NOT_YET_VERIFIED`.
+Only then does it say `SIGNED_AND_VERIFIED`. A failed signing attempt may leave
+an unsigned SHA tag in GHCR; downstream deployment must reject it.
+
+Verification uses these exact values, with no unrestricted identity regexp:
+
+```text
+Identity: https://github.com/wejden123cherif/securequote-devsecops/.github/workflows/devsecops.yml@refs/heads/main
+Issuer:   https://token.actions.githubusercontent.com
+```
+
+Example downstream verification, replacing the digest with a verified release
+record and using the pinned Cosign CLI:
+
+```bash
+cosign verify \
+  --certificate-identity 'https://github.com/wejden123cherif/securequote-devsecops/.github/workflows/devsecops.yml@refs/heads/main' \
+  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
+  ghcr.io/wejden123cherif/securequote-devsecops@sha256:REPLACE_WITH_PUBLISHED_DIGEST
+```
+
+Never deploy solely because a tag exists or a push succeeded. Signature
+verification establishes provenance for the signed digest, not absence of all
+vulnerabilities or approval of future vulnerability database changes.
+
+### Permissions, reports, and operational requirements
+
+Global `contents: read` and `persist-credentials: false` apply throughout.
+Only `publish-sign` receives `packages: write` and `id-token: write`. It uses
+the automatically generated GitHub token for GHCR; no PAT or long-lived signing
+key is required. Authentication is confined to that trusted job and a temporary
+Docker configuration. `pull_request_target` is not used. Event data is passed as
+environment variables, not inserted into shell commands.
+
+Actions are pinned to official release commit SHAs, with release comments.
+Linux scanner binaries are pinned by version and verified release asset SHA256;
+the installer never executes downloaded installation scripts. Exact pins and
+upstream sources are in [security/tools.json](security/tools.json). Semgrep and
+JSON Schema validator versions are CI-only dependencies. Existing runtime pins
+are unchanged. The dependency closure is not hash-locked, and vulnerability
+databases are intentionally refreshed; results can change between runs.
+
+Each producing job uploads a separately named 30-day evidence artifact even on
+failure. Reports include JUnit XML, redacted Gitleaks JSON, sanitized static
+analysis JSON, full Trivy JSON, CycloneDX JSON, Grype JSON, policy decisions,
+commit/run/image metadata, tool pins and SHA256 checksums. The transfer image is
+retained for one day. No credential files or whole workspace are uploaded.
+Markdown job summaries distinguish PASS, FAIL, ERROR, SKIPPED and INFORMATIONAL.
+
+Report download, upload or integrity errors block release. Use **Re-run all
+jobs** after a failed run: evidence is bound to the current run attempt, so
+re-running only failed jobs cannot silently reuse old evidence. Cleanup uses
+`always()` and a unique Compose project name. Hard runner termination can still
+prevent shell cleanup; GitHub-hosted runners are disposable.
+
+For initial GHCR setup, check repository Actions permissions and account/org
+package policies. New packages may be private even when source is public. Set
+package visibility deliberately, link it to this repository, and grant this
+repository Actions write access if an existing package does not inherit access.
+Public read access requires a public package; private consumers need appropriate
+registry authentication. No visibility or repository setting is changed by this
+implementation. Public-repository Actions and free artifact quotas are sufficient
+for an assessment, but artifact retention/storage still needs monitoring.
+
+The image and scanner downloads, vulnerability databases, GitHub artifacts,
+GHCR, and public Sigstore/Fulcio/Rekor endpoints require network availability.
+Unavailable services cause an explicit error, not a successful clean scan.
+
+### Preliminary ISO 27001 / DORA mapping
+
+This is a supporting-evidence mapping, not certification, a legal opinion, or
+proof of regulatory compliance. Control selection still needs an organisation's
+ISMS risk assessment and Statement of Applicability. References were checked
+against [ISO's edition information](https://www.iso.org/standard/27001),
+[ISACA Germany's control cross-reference](https://isaca.de/images/Publikationen/Leitfaden/ISACA_Implementation_guide_ISOIEC_27001_2022_Englisch_final.pdf),
+and the [official DORA text](https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:32022R2554).
+
+| Control | ISO/IEC 27001:2022 Annex A | DORA (EU 2022/2554) | Implementation/evidence | Limitation |
+| --- | --- | --- | --- | --- |
+| Secret detection | A.5.17; A.8.28 — authentication material and coding practices | Art. 9(3)(b), limiting unauthorised access | Gitleaks source/history JSON, redacted counts and blocking result | Detection is not credential rotation or full access management. |
+| Vulnerability management | A.8.8 — handling technical vulnerabilities | Art. 8(2); Art. 25(1) | Complete Trivy/Grype reports and fixable-critical policy | Database coverage varies; this threshold is not a complete risk treatment process. |
+| Software inventory | A.5.9 — maintaining asset inventories | Art. 8(1), 8(6) | Syft BOM tied to commit/image with schema validation | Image inventory is only a subset of organisation-wide ICT assets. |
+| Security testing | A.8.29 — development and acceptance testing | Art. 24(1); Art. 25(1) | Pytest/runtime tests, local Semgrep/Hadolint reports | No penetration, resilience, or production testing programme is provided. |
+| Evidence traceability | A.8.15; A.5.33 — logs and records protection | Art. 24(5), support for testing/remediation validation | Per-run reports, checksums, job status and gate summary | Limited-retention GitHub artifacts are not immutable regulatory archives or a remediation process. |
+| Supply chain integrity | A.5.21; A.8.32 — supply-chain and change controls | Art. 9(3)(c), 9(4)(e), supporting integrity/change controls | Verified tool pins, exact image transfer, OIDC signature and verification JSON | Does not assess every supplier, dependency, or organisational change approval. |
+
+### Validation, review, and interview guide
+
+See [security/README.md](security/README.md) for file responsibilities, safe fake
+secret demonstrations, local commands, GitLab comparisons, limitations, and
+troubleshooting. Application and policy tests share the existing Pytest command:
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+python -m pip check
+python -m scripts.install_tools actionlint
+```
+
+Actual local results and incomplete vulnerability scans are recorded in
+[security/local-validation.md](security/local-validation.md). Local checks do
+not establish that the hosted workflow or signed image delivery succeeded.
+
+On Ubuntu, add the installer destination to PATH and run Actionlint:
+
+```bash
+export PATH="$PWD/.venv/ci-bin:$PATH"
+actionlint .github/workflows/devsecops.yml
+docker compose config --quiet
+```
+
+Review and commit manually when satisfied:
+
+```bash
+git status --short
+git diff -- .gitignore .dockerignore requirements-dev.txt README.md
+git diff --no-index /dev/null .github/workflows/devsecops.yml
+git add .github/workflows/devsecops.yml scripts security tests/test_security_policy.py tests/test_security_gate.py .gitignore .dockerignore requirements-dev.txt README.md
+git diff --cached --check
+git diff --cached --stat
+git commit -m "feat: add security gates and signed GHCR image delivery"
+git push origin HEAD
+```
+
+`git diff --no-index` returns exit code 1 when it displays the new file; that is
+expected. Inspect the staged scripts/configurations too before committing.
+Pushing main can publish/sign after a successful gate; use a feature branch for
+initial validation. Then inspect GitHub's Actions tab, or, with GitHub CLI:
+
+```bash
+gh run list --workflow devsecops.yml --limit 5
+gh run watch RUN_ID --exit-status
+gh run view RUN_ID --log-failed
+gh run download RUN_ID --dir downloaded-evidence
+```
+
+Replace `RUN_ID` with the actual run identifier. A successful release must have
+`SIGNED_AND_VERIFIED` publication evidence and successful Cosign verification.
+No commit, push, registry publication, or GitHub run was performed automatically.
+
+Implementation, testing and documentation were assisted by OpenAI Codex. The
+repository owner should review the changes and be able to explain and modify
+them independently during the assessment interview.

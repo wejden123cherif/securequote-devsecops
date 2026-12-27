@@ -1,0 +1,2 @@
+# CI-only offline CycloneDX schema validator, also used by policy unit tests.
+jsonschema==4.26.0
