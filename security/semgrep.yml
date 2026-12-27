@@ -1,0 +1,23 @@
+# Reviewed local baseline; intentionally small, not a comprehensive SAST ruleset.
+rules:
+  - id: python-dynamic-code-execution
+    languages: [python]
+    severity: WARNING
+    message: Avoid evaluating dynamically supplied Python code.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+  - id: python-shell-execution
+    languages: [python]
+    severity: WARNING
+    message: Avoid shell execution; use argument lists and shell=False.
+    pattern-either:
+      - pattern: os.system(...)
+      - pattern: subprocess.$FUNC(..., shell=True, ...)
+  - id: python-unsafe-deserialization
+    languages: [python]
+    severity: WARNING
+    message: Do not deserialize untrusted pickle data.
+    pattern-either:
+      - pattern: pickle.load(...)
+      - pattern: pickle.loads(...)

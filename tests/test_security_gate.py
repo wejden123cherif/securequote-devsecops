@@ -1,0 +1,115 @@
+"""Reject stale, substituted, incomplete, and falsely clean gate evidence."""
+
+from pathlib import Path
+
+import pytest
+
+from scripts.evidence import checksum_files, context, write_json
+from scripts.security_gate import evaluate_job
+from scripts.security_policy import ReportError, load_json
+from scripts import ci_checks, image_delivery
+from tests.test_security_policy import IMAGE, finding, report
+
+
+@pytest.fixture
+def valid_container_evidence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv("GITHUB_SHA", "c" * 40)
+    monkeypatch.setenv("GITHUB_RUN_ID", "12345")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "local")
+    monkeypatch.setenv("GITHUB_REF", "local")
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    metadata = context()
+    controls = {
+        "build": {"status": "PASS", "image_id": IMAGE},
+        "runtime": {"status": "PASS", "image_id": IMAGE, "uid": 10001, "binding": "127.0.0.1:8001"},
+        "trivy": {"status": "PASS", "exit_code": 0},
+        "sbom": {"status": "PASS", "exit_code": 0, "image_id": IMAGE},
+        "grype": {"status": "PASS", "exit_code": 0},
+    }
+    write_json(tmp_path / "status.json", {
+        "schema_version": 1, "job": "container", "context": metadata, "controls": controls,
+        "tools": load_json(Path("security/tools.json")), "decision": "PASS",
+    })
+    write_json(tmp_path / "build.json", {"context": metadata, "image_id": IMAGE, "tag": "securequote:sha-" + metadata["commit"]})
+    write_json(tmp_path / "trivy.json", report([]))
+    components = [{"name": name, "type": "library", "bom-ref": name, "purl": f"pkg:pypi/{name}@1"}
+                  for name in ("fastapi", "uvicorn", "pydantic")]
+    components.append({"name": "libc6", "type": "library", "bom-ref": "libc6", "purl": "pkg:deb/debian/libc6@1"})
+    write_json(tmp_path / "sbom.cdx.json", {"bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1, "components": components})
+    write_json(tmp_path / "grype.json", {"matches": [], "descriptor": {"name": "grype"}, "source": {"type": "cyclonedx-json"}})
+    checksum_files(tmp_path)
+    return tmp_path
+
+
+def test_gate_accepts_complete_valid_evidence(valid_container_evidence: Path) -> None:
+    assert evaluate_job(valid_container_evidence, "container")["status"] == "PASS"
+
+
+def test_gate_recomputes_policy_instead_of_trusting_pass_label(valid_container_evidence: Path) -> None:
+    write_json(valid_container_evidence / "trivy.json", report([finding("CRITICAL", "2.0")]))
+    checksum_files(valid_container_evidence)
+    assert evaluate_job(valid_container_evidence, "container")["status"] == "FAIL"
+
+
+def test_gate_accepts_unfixed_critical_and_grype_findings(valid_container_evidence: Path) -> None:
+    write_json(valid_container_evidence / "trivy.json", report([finding("CRITICAL")]))
+    grype = load_json(valid_container_evidence / "grype.json")
+    grype["matches"] = [{"vulnerability": {"id": "CVE-TEST", "severity": "Critical"}, "artifact": {"name": "example"}}]
+    write_json(valid_container_evidence / "grype.json", grype)
+    checksum_files(valid_container_evidence)
+    assert evaluate_job(valid_container_evidence, "container")["status"] == "PASS"
+
+
+@pytest.mark.parametrize("change", ["commit", "image", "scanner_error", "missing", "runtime", "checksum"])
+def test_gate_rejects_invalid_association_and_execution(valid_container_evidence: Path, change: str) -> None:
+    folder = valid_container_evidence
+    data = load_json(folder / "status.json")
+    if change == "commit":
+        data["context"]["commit"] = "d" * 40
+    elif change == "image":
+        data["controls"]["runtime"]["image_id"] = "sha256:" + "b" * 64
+    elif change == "scanner_error":
+        data["controls"]["trivy"]["exit_code"] = 127
+    elif change == "runtime":
+        data["controls"]["runtime"]["status"] = "FAIL"
+    elif change == "missing":
+        (folder / "sbom.cdx.json").unlink()
+    else:
+        write_json(folder / "trivy.json", {})
+    write_json(folder / "status.json", data)
+    if change != "checksum":
+        checksum_files(folder)
+    if change in {"scanner_error", "missing", "runtime"}:
+        assert evaluate_job(folder, "container")["status"] in {"ERROR", "FAIL"}
+    else:
+        with pytest.raises((ReportError, OSError)):
+            evaluate_job(folder, "container")
+
+
+@pytest.mark.parametrize(("code", "findings", "status"), [
+    (0, [], "PASS"),
+    (10, [{"RuleID": "test-rule", "Secret": "fake-unissued-value"}], "FAIL"),
+    (127, None, "ERROR"),
+])
+def test_image_transfer_source_check_withholds_bad_inputs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int, findings: object, status: str
+) -> None:
+    monkeypatch.setenv("GITHUB_SHA", "c" * 40)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(image_delivery, "ROOT", tmp_path)
+    monkeypatch.setattr(ci_checks, "snapshot_sources", lambda path: path.mkdir())
+    def fake_scan(command: list[str]) -> int:
+        if findings is not None:
+            write_json(Path(command[command.index("--report-path") + 1]), findings)
+        return code
+    monkeypatch.setattr(image_delivery, "execute", fake_scan)
+    if status == "PASS":
+        image_delivery.check_export_sources()
+    else:
+        with pytest.raises(ReportError):
+            image_delivery.check_export_sources()
+    record = load_json(tmp_path / "reports/container/export-source-check.json")
+    assert record["status"] == status
+    assert "fake-unissued-value" not in str(record)
+    assert not (tmp_path / "publication-image/image.tar").exists()
