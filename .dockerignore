@@ -1,0 +1,16 @@
+# Deny by default. Git, .github, .env*, virtual environments, caches, tests,
+# dev requirements, IDE settings, logs, security reports, keys/certificates,
+# local configuration, and future Kubernetes/Terraform/monitoring files stay out.
+**
+
+# Only the build definition, runtime requirements, and exact application files
+# are available to COPY. Re-exclude app contents before allowing specific files.
+!Dockerfile
+!.dockerignore
+!requirements.txt
+!app/
+app/**
+!app/__init__.py
+!app/main.py
+!app/schemas.py
+!app/services.py
