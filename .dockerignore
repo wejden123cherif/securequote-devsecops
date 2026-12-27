@@ -1,5 +1,5 @@
 # Deny by default. Git, .github, .env*, virtual environments, caches, tests,
-# dev requirements, IDE settings, logs, security reports, keys/certificates,
+# dev requirements, IDE settings, logs, CI evidence/image archives, keys/certificates,
 # local configuration, and future Kubernetes/Terraform/monitoring files stay out.
 **
 

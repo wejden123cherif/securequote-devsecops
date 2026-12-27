@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 from scripts.evidence import ROOT, Evidence, capture, context, eligible_release, execute, load_json, write_json
-from scripts.security_policy import require
+from scripts.security_policy import ReportError, require
 
 REGISTRY = "ghcr.io/wejden123cherif/securequote-devsecops"
 IDENTITY = "https://github.com/wejden123cherif/securequote-devsecops/.github/workflows/devsecops.yml@refs/heads/main"
@@ -24,7 +24,7 @@ def digest_file(path: Path) -> str:
 def check_export_sources() -> None:
     """Do not transfer a source-bearing image artifact after a detected secret."""
     from scripts.ci_checks import snapshot_sources
-    result = {"status": "ERROR", "secret_count": None, "context": context()}
+    result = {"status": "ERROR", "secret_count": None, "context": context(), "stage": "source-snapshot"}
     temporary = ROOT / ".ci-tools/temporary"
     temporary.mkdir(parents=True, exist_ok=True)
     try:
@@ -33,18 +33,37 @@ def check_export_sources() -> None:
             source = work / "source"
             snapshot_sources(source)
             report = work / "redacted.json"
+            result["stage"] = "gitleaks-execution"
             code = execute(["gitleaks", "dir", str(source), "--redact=100", "--no-banner",
                             "--exit-code", "10", "--report-format", "json", "--report-path", str(report),
                             "--ignore-gitleaks-allow", "--gitleaks-ignore-path", "/dev/null"])
             result["exit_code"] = code
+            require(code in (0, 10), "Export Gitleaks execution failed")
+            result["stage"] = "report-validation"
             data = load_json(report)
-            require(code in (0, 10) and isinstance(data, list), "Export secret scan execution error")
+            require(isinstance(data, list), "Export secret report must be a list")
             require(all(isinstance(row, dict) and bool(row.get("RuleID")) for row in data), "Invalid export secret findings")
             require(code != 10 or bool(data), "Export findings exit without findings")
+            # Keep locations, never secret values, snippets or raw scanner stderr.
+            locations = []
+            for row in data:
+                file = Path(row.get("File") or "")
+                if file.is_absolute() and file.is_relative_to(source):
+                    file = file.relative_to(source)
+                locations.append({"RuleID": row["RuleID"], "File": file.as_posix(),
+                                  "StartLine": row.get("StartLine")})
+            result["findings"] = locations
+            result["stage"] = "policy-evaluation"
             result.update(status="FAIL" if data else "PASS", secret_count=len(data))
     except Exception as error:
-        result["error"] = type(error).__name__
+        result["error"] = str(error) if isinstance(error, ReportError) else type(error).__name__
     write_json(Path("reports/container/export-source-check.json"), result)
+    print(f"Export source-secret check: {result['status']}; stage={result['stage']}; "
+          f"exit_code={result.get('exit_code', 'not-run')}; secret_count={result['secret_count']}", flush=True)
+    if result.get("error"):
+        print(f"Export source-secret check error: {result['error']}", flush=True)
+    elif result["status"] == "FAIL":
+        print("See reports/container/export-source-check.json for finding locations; values are omitted.", flush=True)
     require(result["status"] == "PASS", "Image artifact withheld: export source-secret check failed")
 
 

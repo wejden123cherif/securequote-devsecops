@@ -74,10 +74,16 @@ def secrets(evidence: Evidence) -> None:
 
 
 def snapshot_sources(snapshot: Path) -> None:
-    """Copy current Git source, excluding local environments and generated files."""
+    """Copy Git source without treating generated CI output as new source."""
     snapshot.mkdir()
-    names = capture(["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"])
-    for name in names.split("\0"):
+    tracked = capture(["git", "ls-files", "--cached", "-z"])
+    # Apply these only to untracked files. A tracked file is always scanned,
+    # even if its directory is ignored or normally holds generated evidence.
+    generated = ("reports/", ".ci-tools/", "gate-input/", "publication-image/",
+                 "downloaded-evidence/", ".docker-auth/", ".semgrep/")
+    exclusions = [argument for folder in generated for argument in ("--exclude", folder)]
+    untracked = capture(["git", "ls-files", "--others", "--exclude-standard", "-z", *exclusions])
+    for name in sorted(set(tracked.split("\0")) | set(untracked.split("\0"))):
         if not name:
             continue
         original = ROOT / name

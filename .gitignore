@@ -10,3 +10,15 @@ htmlcov/
 .idea/
 .vscode/
 *.log
+reports/
+gate-input/
+publication-image/
+*.tar
+*.tar.gz
+.ci-tools/
+.docker-auth/
+downloaded-evidence/
+.semgrep/
+cosign.key
+*.pem
+*.key

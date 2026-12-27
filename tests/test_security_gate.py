@@ -1,6 +1,7 @@
 """Reject stale, substituted, incomplete, and falsely clean gate evidence."""
 
 from pathlib import Path
+import subprocess
 
 import pytest
 
@@ -9,6 +10,68 @@ from scripts.security_gate import evaluate_job
 from scripts.security_policy import ReportError, load_json
 from scripts import ci_checks, image_delivery
 from tests.test_security_policy import IMAGE, finding, report
+
+
+def test_source_snapshot_excludes_generated_untracked_files_without_gitignore(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(ci_checks, "ROOT", tmp_path)
+    subprocess.run(["git", "init", "--quiet"], check=True)
+    generated = ("reports", ".ci-tools", "gate-input", "publication-image",
+                 "downloaded-evidence", ".docker-auth", ".semgrep")
+    for folder in generated:
+        write_json(tmp_path / folder / "generated.json", {"generated": True})
+    # Tracked files must still be scanned even under an excluded directory.
+    tracked = tmp_path / "reports/tracked-source.txt"
+    tracked.write_text("tracked source", encoding="utf-8")
+    subprocess.run(["git", "add", "reports/tracked-source.txt"], check=True)
+    (tmp_path / "local-source.py").write_text("untracked source", encoding="utf-8")
+    # A previous temporary source must not get copied into the next snapshot.
+    write_json(tmp_path / ".ci-tools/temporary/old/source/file.json", {})
+    destination = tmp_path / ".ci-tools/temporary/new/source"
+    destination.parent.mkdir(parents=True)
+    ci_checks.snapshot_sources(destination)
+    assert {p.relative_to(destination).as_posix() for p in destination.rglob("*") if p.is_file()} == {
+        "reports/tracked-source.txt", "local-source.py",
+    }
+
+
+def test_main_export_scans_source_then_saves_original_image(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(ci_checks, "ROOT", tmp_path)
+    monkeypatch.setattr(image_delivery, "ROOT", tmp_path)
+    for key, value in {"GITHUB_SHA": "c" * 40, "GITHUB_EVENT_NAME": "push",
+                       "GITHUB_REF": "refs/heads/main",
+                       "GITHUB_REPOSITORY": "wejden123cherif/securequote-devsecops"}.items():
+        monkeypatch.setenv(key, value)
+    subprocess.run(["git", "init", "--quiet"], check=True)
+    (tmp_path / "source.py").write_text("# checked source\n", encoding="utf-8")
+    subprocess.run(["git", "add", "source.py"], check=True)
+    built = {"context": context(), "image_id": IMAGE, "tag": "securequote:sha-" + "c" * 40}
+    write_json(tmp_path / "reports/container/status.json", {"decision": "PASS"})
+    write_json(tmp_path / "reports/container/build.json", built)
+
+    def scan(command: list[str]) -> int:
+        source = Path(command[2])
+        assert {p.relative_to(source).as_posix() for p in source.rglob("*") if p.is_file()} == {"source.py"}
+        write_json(Path(command[command.index("--report-path") + 1]), [])
+        return 0
+
+    def docker_save(command: list[str], *, timeout: int) -> str:
+        assert command == ["docker", "save", "--output", str(Path("publication-image/image.tar")), IMAGE]
+        Path(command[3]).write_bytes(b"test image archive")
+        return ""
+
+    monkeypatch.setattr(image_delivery, "execute", scan)
+    monkeypatch.setattr(image_delivery, "capture", docker_save)
+    image_delivery.export_image()
+    metadata = load_json(tmp_path / "publication-image/archive.json")
+    assert metadata["image_id"] == IMAGE
+    assert metadata["context"] == context()
+    assert metadata["archive_sha256"] == image_delivery.digest_file(tmp_path / "publication-image/image.tar")
 
 
 @pytest.fixture
@@ -91,9 +154,12 @@ def test_gate_rejects_invalid_association_and_execution(valid_container_evidence
     (0, [], "PASS"),
     (10, [{"RuleID": "test-rule", "Secret": "fake-unissued-value"}], "FAIL"),
     (127, None, "ERROR"),
+    (1, None, "ERROR"),
+    (0, {}, "ERROR"),
 ])
 def test_image_transfer_source_check_withholds_bad_inputs(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int, findings: object, status: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    code: int, findings: object, status: str
 ) -> None:
     monkeypatch.setenv("GITHUB_SHA", "c" * 40)
     monkeypatch.chdir(tmp_path)
@@ -112,4 +178,10 @@ def test_image_transfer_source_check_withholds_bad_inputs(
     record = load_json(tmp_path / "reports/container/export-source-check.json")
     assert record["status"] == status
     assert "fake-unissued-value" not in str(record)
+    stdout = capsys.readouterr().out
+    assert f"Export source-secret check: {status}" in stdout
+    assert "fake-unissued-value" not in stdout
+    if status == "ERROR":
+        assert record["error"]
+        assert record["stage"] in {"gitleaks-execution", "report-validation"}
     assert not (tmp_path / "publication-image/image.tar").exists()

@@ -28,11 +28,21 @@ scanner environments, reports and image archives are not shipped in the app.
 
 Gitleaks has two inputs: the checkout's Git history and a snapshot of current Git
 files. The snapshot uses tracked files plus non-ignored untracked files for
-local checks, so local virtual environments and generated reports are excluded.
+local checks. Generated CI directories (`reports/`, `.ci-tools/`, `gate-input/`,
+`publication-image/`, `downloaded-evidence/`, `.docker-auth/`, `.semgrep/`) are
+explicitly excluded from the untracked input even if `.gitignore` is incomplete.
 Tracked files remain included even if later ignored. Full-history checkout and
 an explicit PR-head fetch cover the available branches/tags, PR head and merge
 candidate. Deleted/unreachable commits that GitHub does not expose are outside
 this scope. `pull_request` tests the merge candidate by default.
+
+The main-only pre-export source recheck uses the same snapshot. Its
+`export-source-check.json` records PASS/FAIL/ERROR, execution stage, exit code,
+counts and finding locations, without matched values. A failed export is not
+necessarily a detected secret: ERROR means the check could not complete. Inspect
+this file in the `evidence-container-<attempt>` artifact before diagnosing a
+failure. Commit the CI `.gitignore` exclusions along with the supporting scripts;
+an old workflow run will not pick up a later code fix when merely re-run.
 
 Gitleaks uses the free CLI, `--redact=100`, and a dedicated findings exit code
 10. Other non-zero codes are execution errors. Raw CLI output is not logged;
