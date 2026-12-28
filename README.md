@@ -45,7 +45,7 @@ securequote-devsecops/
 - `Dockerfile`: two-stage build, pinned Python base, non-root runtime, health check.
 - `.dockerignore`: permits only the exact files required by the build.
 - `compose.yaml`: one local service with runtime security restrictions.
-- `.github/workflows/devsecops.yml`: six-job security and image delivery workflow.
+- `.github/workflows/devsecops.yml`: seven-job security, notification and image delivery workflow.
 - `scripts/`: small Python CI helpers and independently testable policy logic.
 - `security/`: pinned tools, reviewed Semgrep rules, offline SBOM schemas, and guide.
 - `.gitignore`: excludes the virtual environment, caches, local secrets, and logs.
@@ -543,7 +543,7 @@ history checks help review image contents but are not a secret scanner or
 vulnerability audit. The image size must be measured from a successful build;
 no final size is assumed in advance.
 
-## DevSecOps CI and secure image delivery (Phase 3)
+## DevSecOps CI and secure image delivery (Phases 3–4B)
 
 The workflow runs on every push, pull request update, and manual dispatch. It
 uses GitHub-hosted Ubuntu 24.04 runners. This implementation has not been pushed
@@ -561,6 +561,7 @@ flowchart LR
   T --> G
   C --> G
   G --> P[publish-sign: trusted main push only]
+  G --> N[security-notification: trusted main/demo push]
   C -. checksummed exact image archive .-> P
 ```
 
@@ -571,6 +572,7 @@ flowchart LR
 | `static-analysis` | Semgrep Community Edition scans `app/` with reviewed local rules; Hadolint scans `Dockerfile`. JSON results omit source snippets. No hosted Semgrep service or token. |
 | `container-security` | Validates Compose, builds once, records a commit-specific tag and image ID, verifies image defaults and the running process, then runs Trivy, Syft and Grype. |
 | `security-gate` | Runs after all four jobs even after failures unless cancelled. Checks actual job results, artifact checksums, commit/run associations, and mandatory report contents; recomputes policies. |
+| `security-notification` | Trusted main/demo pushes only. Revalidates existing evidence, creates/updates sanitized deduplicated issues for blocking findings, and closes specifically verified exact-fix remediations. Separate from publication authorization. |
 | `publish-sign` | Only after a successful gate on a push to this repository's `main`: verifies/loads the exported image, pushes to GHCR, signs its digest with GitHub OIDC, and verifies the exact workflow identity and issuer. |
 
 The first four jobs have no dependencies and can run in parallel. A failed
@@ -656,8 +658,10 @@ vulnerabilities or approval of future vulnerability database changes.
 Global `contents: read` and `persist-credentials: false` apply throughout.
 Only `publish-sign` receives `packages: write` and `id-token: write`. It uses
 the automatically generated GitHub token for GHCR; no PAT or long-lived signing
-key is required. Authentication is confined to that trusted job and a temporary
-Docker configuration. `pull_request_target` is not used. Event data is passed as
+key is required. Registry authentication is confined to that trusted job and a temporary
+Docker configuration. Only `security-notification` receives `issues: write`,
+using the built-in token on exact trusted main/demo pushes. `pull_request_target`
+is not used. Event data is passed as
 environment variables, not inserted into shell commands.
 
 Actions are pinned to official release commit SHAs, with release comments.
@@ -771,6 +775,16 @@ gh run download RUN_ID --dir downloaded-evidence
 Replace `RUN_ID` with the actual run identifier. A successful release must have
 `SIGNED_AND_VERIFIED` publication evidence and successful Cosign verification.
 No commit, push, registry publication, or GitHub run was performed automatically.
+
+Phase 4B adds a separate least-privilege GitHub Issue notification job for
+verified blocking findings on trusted pushes to `main` and the exact
+`demo/trivy-security-gate` branch. It reuses scan evidence, deduplicates by
+finding/branch and closes only specifically verified exact-fix remediations.
+The mandatory gate, exception rules and main-only publication conditions remain
+unchanged. See the [notification operations guide](security/notifications.md)
+and [governance mapping](docs/compliance.md) for permissions, limitations,
+evidence and GitLab CI/CD comparisons. Local validation results are recorded
+in [security/local-validation.md](security/local-validation.md).
 
 Implementation, testing and documentation were assisted by OpenAI Codex. The
 repository owner should review the changes and be able to explain and modify

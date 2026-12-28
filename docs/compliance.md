@@ -50,8 +50,9 @@ governance findings, never automatic release waivers.
 ## Initial control and evidence mapping
 
 Implemented means repository functionality, not independently audited operating
-effectiveness. The project owner reports Phase 3 hosted success. Phase 4A hosted
-execution must be verified after a reviewed push; local tests cannot prove it.
+effectiveness. The project owner reports hosted success through Phase 4A.
+Phase 4B hosted execution must be verified after a reviewed push; local tests
+cannot prove token/API permissions or an actual issue notification.
 
 | Control | Status | Selected alignment | Generated evidence | Boundary |
 | --- | --- | --- | --- | --- |
@@ -61,15 +62,45 @@ execution must be verified after a reviewed push; local tests cannot prove it.
 | Trivy vulnerability policy | Implemented; mandatory | A.8.8; DORA 8, 9 | Complete JSON, fix/severity counts and independent gate evaluation | Threshold is not complete risk treatment; no exception waiver. |
 | Syft inventory and Grype analysis | Implemented; Grype findings informational | A.5.9, A.8.8; DORA 8 | Validated CycloneDX and Grype JSON tied to the image | Image inventory is a subset of enterprise assets. |
 | Exception lifecycle | Implemented in Phase 4A; candidate approvals pending | Clauses 6.1.2, 6.1.3; A.5.2, A.8.8; DORA 6, 8, 9 | Versioned register, exceptions JSON, lifecycle summary and gate verification | No automatic/authenticated acceptance; two Perl candidates remain unassigned. |
+| Security issue notification and specific remediation tracking | Implemented in Phase 4B; hosted validation pending | Clauses 6.1.2, 6.1.3; A.5.2, A.8.8; DORA 6, 8, 9 | Finding/branch-correlated issues, commit/run/artifact references, notification JSON, summary, checksums and exact-fix verification | Restricted trusted pushes; no automatic owner assignment, SLA enforcement, risk approval or regulatory incident reporting. |
 | Evidence integrity and centralized gate | Implemented | A.8.15, A.5.33; DORA 6 | Per-file checksums, context-bound artifacts, explicit statuses and gate evidence | Checksums are not immutable audit records; normal retention is 30 days. |
 | Exact image transfer and keyless verification | Implemented | A.5.21, A.8.32; DORA 9 | Archive checksum, image/config IDs, registry digest, Cosign verification JSON | Does not assess every supplier or enforce deployment verification. |
 | Workflow least privilege and restricted publication | Implemented | A.5.15, A.8.3; DORA 9 | Versioned permissions/conditions and job outcomes | Does not configure branch protection or approval identity enforcement. |
 
+## Notification governance objectives
+
+Phase 4B turns independently verified blocking findings into traceable work
+items, without reclassifying execution errors as vulnerabilities. Finding,
+package, branch and run references support Clause 6.1.2 and DORA Article 8
+identification and review. Recommended remediation, fixed-version information
+and specific scan-linked closure support Clause 6.1.3, Annex A 8.8 and DORA
+Article 9 treatment and prevention. Requests to assign an owner and preserve
+human decisions in issue comments support Annex A 5.2 accountability. Versioned
+notification rules and retained API-action evidence support the documentation
+objectives of DORA Article 6.
+
+Issues complement the exception register; they do not approve its records or
+override expiry, ownership or risk-treatment requirements. **Exceptions cannot
+override mandatory Trivy blocking rules; Grype findings remain informational.**
+No detected secret values, source snippets or raw scanner diagnostics are
+copied into public issues. Credential revocation and secret-issue closure need
+human review. Automatic vulnerability closure requires a successful gate,
+specific finding absence, ecosystem coverage and exact reported fixed versions
+in the same image's SBOM; unrelated issues remain open.
+
+The issue body is bot-managed with the latest relevant run. Human comments and
+notification artifacts provide additional investigation/decision context;
+neither is an immutable audit trail. Maintainers must assign owners and define
+response deadlines, escalation, confidentiality and evidence-retention rules.
+There is no claim of ISO certification or full DORA compliance. This automation
+does not fulfil DORA regulatory incident notification obligations.
+
 ## Planned controls and limitations
 
-Later assessment phases plan Issue notifications, a vulnerable dependency
-demonstration, Kubernetes, Kyverno, Falco, Terraform and Grafana. None is
-implemented in Phase 4A. Planned work is not evidence of an operating control.
+Later assessment phases plan a controlled vulnerable dependency demonstration,
+Kubernetes, Kyverno, Falco, Terraform and Grafana. These are not implemented by
+Phase 4B. A local demo candidate draft is not an enforced demonstration or
+evidence of a hosted gate failure. Planned work is not an operating control.
 
 Formal risk scoring/acceptance criteria, authenticated approval workflows,
 immutable external evidence retention, enterprise asset ownership and assurance
@@ -78,9 +109,12 @@ The two real Perl records have a proposed review window, not approved acceptance
 or an organisational remediation SLA.
 
 Expiry and fix checks run when CI or the evaluator runs; there is no scheduled
-reassessment or notification service. Old artifacts are snapshots, not proof of
+reassessment. Notifications run only on eligible pushes, not PRs or scheduled
+scans, and stale runs can be skipped. Old artifacts are snapshots, not proof of
 today's fix availability or risk state. Errors are never presented as zero
 vulnerabilities. Compensating controls are not claimed to eliminate the finding.
 
 See the [exception operations guide](../security/exceptions.md) for schema,
-lifecycle precedence, candidate provenance, artifacts and local commands.
+lifecycle precedence, candidate provenance, artifacts and local commands, and
+the [notification guide](../security/notifications.md) for conditions,
+deduplication, remediation proof and permission boundaries.
