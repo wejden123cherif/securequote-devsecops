@@ -13,6 +13,9 @@ preliminary compliance mapping. This guide covers operation and maintenance.
 | `scripts/evidence.py` | Run/commit context, explicit statuses, safe summaries, per-file checksums and evidence finalization. |
 | `scripts/ci_checks.py` | Runs tests, source/history scans, static tools, one image build, runtime checks, Trivy, Syft and Grype. |
 | `scripts/security_gate.py` | Checks real upstream job results and re-evaluates downloaded, checksummed evidence. |
+| `scripts/exception_manager.py` | Annotates existing findings with scoped risk records without changing release thresholds. |
+| `security/exceptions.yml`, `security/exceptions.md` | Pending candidates, schema, lifecycle, approval requirements and original report provenance. |
+| `docs/compliance.md` | Selected ISO/DORA objectives, evidence mapping, planned controls and limitations. |
 | `scripts/image_delivery.py` | Exports the built ID, checks the archive, loads without rebuilding, pushes, signs and verifies. |
 | `security/tools.json` | Verified release URLs, asset hashes, action commits, schema sources and package versions. |
 | `security/semgrep.yml` | Reviewed local community-edition SAST rules; no remote ruleset download. |
@@ -163,7 +166,8 @@ required status checks and repository access controls remain necessary; a user
 who can change the workflow/policies can change what they enforce. SHA256
 checksums detect transfer corruption but are not independently signed audit
 records. Artifact access/retention is bounded by GitHub settings and free quotas.
-There is no exception mechanism, external archive, notification, deployment,
+Phase 4A adds exception lifecycle tracking, without mandatory policy waivers.
+There is no external archive, notification, deployment,
 policy controller, runtime threat sensor or monitoring integration in this phase.
 
 ## Updating pins

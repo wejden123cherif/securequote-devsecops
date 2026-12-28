@@ -1,2 +1,3 @@
-# CI-only offline CycloneDX schema validator, also used by policy unit tests.
+# CI-only schema/YAML validators, also used by policy and exception unit tests.
 jsonschema==4.26.0
+PyYAML==6.0.5

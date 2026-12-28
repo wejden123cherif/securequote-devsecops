@@ -1,0 +1,63 @@
+# Phase 4A risk register. Records annotate findings; they never suppress them.
+# Required fields for every record:
+#   id: unique stable identifier, e.g. SQ-EX-2026-001.
+#   vulnerability_id, package, installed_version, scanner, severity: exact scope.
+#   scanner: trivy | grype. Severity uses uppercase scanner severity names.
+#   Wildcards, version ranges and automatic advisory alias matching are forbidden.
+#   owner: accountable human/team; UNASSIGNED is allowed only before approval.
+#   approval_status: pending | approved | rejected. CI never changes approval.
+#   justification, remediation_plan: nonempty human-reviewed explanations.
+#   compensating_controls: nonempty list; documented controls are not proof of safety.
+#   created_on, expires_on: quoted YYYY-MM-DD. Expiry is 00:00 UTC on expires_on.
+# Approved records additionally require approved_by, approved_on and approval_reference.
+# Approval metadata records a human decision; CI cannot authenticate the approver.
+# Any reported fix requires reassessment. An exception never bypasses Trivy.
+# These two records are PENDING CANDIDATES, not approved risk acceptance.
+schema_version: 1
+exceptions:
+  - id: SQ-EX-2026-001
+    vulnerability_id: CVE-2026-151128
+    package: perl-base
+    installed_version: 5.40.1-6+deb13u1
+    scanner: grype
+    severity: CRITICAL
+    owner: UNASSIGNED
+    approval_status: pending
+    justification: >-
+      Candidate from the original Grype evidence for run 52190005447.
+      Applicability and residual risk require human review; inventory alone does
+      not establish exploitability. On 2026-12-28 the Debian tracker lists trixie
+      as vulnerable and sid as fixed; fix applicability is distribution-specific.
+    compensating_controls:
+      - Existing container runs as UID/GID 10001 with all capabilities dropped.
+      - Existing runtime uses a read-only root filesystem and no-new-privileges.
+    created_on: "2026-12-28"
+    expires_on: "2027-01-11"
+    remediation_plan: >-
+      Assign an owner, review Perl/Module::Load applicability and current Debian
+      trixie updates, and assess a supported fixed base image. Rebuild and rescan
+      after remediation; retire or review this record when the finding disappears.
+      Do not mix sid packages into the image without a separate compatibility review.
+  - id: SQ-EX-2026-002
+    vulnerability_id: CVE-2026-151129
+    package: perl-base
+    installed_version: 5.40.1-6+deb13u1
+    scanner: grype
+    severity: CRITICAL
+    owner: UNASSIGNED
+    approval_status: pending
+    justification: >-
+      Candidate from the original Grype evidence for run 52190005447.
+      Applicability and residual risk require human review; inventory alone does
+      not establish exploitability. On 2026-12-28 the Debian tracker lists trixie
+      as vulnerable and sid as fixed; fix applicability is distribution-specific.
+    compensating_controls:
+      - Existing container runs as UID/GID 10001 with all capabilities dropped.
+      - Existing runtime uses a read-only root filesystem and no-new-privileges.
+    created_on: "2026-12-28"
+    expires_on: "2027-01-11"
+    remediation_plan: >-
+      Assign an owner, review Perl/Module::Load applicability and current Debian
+      trixie updates, and assess a supported fixed base image. Rebuild and rescan
+      after remediation; retire or review this record when the finding disappears.
+      Do not mix sid packages into the image without a separate compatibility review.

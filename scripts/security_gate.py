@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 from collections.abc import Callable
 
 from scripts.evidence import Evidence, context, eligible_release, output, verify_checksums
+from scripts.exception_manager import verify_exception_evidence
 from scripts.security_policy import (
     ReportError, gitleaks_policy, grype_policy, load_json, require, sbom_policy,
     static_policy, trivy_policy,
@@ -76,6 +77,7 @@ def evaluate_job(folder: Path, job: str) -> dict:
         check("trivy", lambda: trivy_policy(load_json(folder / "trivy.json"), controls["trivy"]["exit_code"], image_id))
         check("sbom", lambda: sbom_policy(load_json(folder / "sbom.cdx.json"), controls["sbom"]["exit_code"]))
         check("grype", lambda: grype_policy(load_json(folder / "grype.json"), controls["grype"]["exit_code"]))
+        check("exceptions", lambda: verify_exception_evidence(folder, data))
         output("image-id", image_id)
     require(set(evaluated) == set(controls), "Unexpected/missing controls")
     statuses = {row["status"] for row in evaluated.values()}

@@ -225,6 +225,11 @@ def main() -> int:
         {"application": application, "secrets": secrets, "static": static, "container": container}[args.job](evidence)
     except Exception as error:
         evidence.data["controls"]["execution"] = {"status": "ERROR", "error": type(error).__name__}
+    if args.job == "container":
+        # Reuse the existing JSON even after build/runtime/scanner failure. The
+        # exception control cannot turn a failing mandatory control into PASS.
+        from scripts.exception_manager import collect_exception_evidence
+        evidence.control("exceptions", lambda: collect_exception_evidence(evidence.folder, evidence.data))
     return evidence.finish()
 
 

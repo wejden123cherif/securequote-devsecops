@@ -44,3 +44,30 @@ that the image is vulnerability-free is made.
 Application source, runtime requirements, Dockerfile and Compose configuration
 were not changed. The existing SecureQuote instance was left running. No commit,
 push, registry publication, signing operation or deployment was performed.
+
+## Phase 4A validation — 2026-12-28
+
+The Phase 3 results above are historical. The project owner subsequently
+reported successful hosted publication and signing. Phase 4A was validated
+locally as follows; its hosted workflow has not been executed by this agent.
+
+| Check | Actual result |
+| --- | --- |
+| Complete Pytest suite | PASS: 167 tests, JUnit at `reports/application/phase4a-junit.xml`. |
+| Dependency consistency | PASS: `pip check` reported no broken requirements. |
+| Actionlint 1.7.12 | PASS, exit code 0 for the updated workflow. |
+| Diff whitespace validation | PASS. |
+| Original report replay | PASS: checked input bytes against the downloaded artifact checksums; evaluated 239 Trivy and 239 Grype findings without changing either report. |
+| Real candidate matching | Two pending records, each matching exactly one Grype finding; zero active approvals and zero suppressed findings. |
+| Mandatory policy boundaries | Tests confirm approved records cannot override fixable-critical Trivy blocking; Grype findings remain informational. |
+| Failure-path evidence | Tests confirm missing/malformed inputs, scanner errors, invalid records and mandatory runtime failure retain explicit error/evaluation evidence; gate rejects missing/altered exception evidence. |
+
+Replay JSON and readable summary are under ignored `reports/phase4a-inputs/`.
+No image rebuild or duplicate vulnerability scan was required. PyYAML 6.0.5 was
+verified against its official PyPI release and installed into the existing
+project virtual environment. Runtime dependencies and application/container
+files remain unchanged. The unrelated pre-existing untracked file was untouched.
+
+See [exceptions.md](exceptions.md) for original evidence provenance, dated Debian
+advisory checks and limitations, and [compliance.md](../docs/compliance.md) for
+governance objectives. No exceptions were approved and no commit or push was made.

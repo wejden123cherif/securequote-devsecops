@@ -4,11 +4,13 @@ from pathlib import Path
 import subprocess
 
 import pytest
+import yaml
 
 from scripts.evidence import checksum_files, context, write_json
 from scripts.security_gate import evaluate_job
 from scripts.security_policy import ReportError, load_json
 from scripts import ci_checks, image_delivery
+from scripts.exception_manager import collect_exception_evidence
 from tests.test_security_policy import IMAGE, finding, report
 
 
@@ -101,8 +103,15 @@ def valid_container_evidence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     components.append({"name": "libc6", "type": "library", "bom-ref": "libc6", "purl": "pkg:deb/debian/libc6@1"})
     write_json(tmp_path / "sbom.cdx.json", {"bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1, "components": components})
     write_json(tmp_path / "grype.json", {"matches": [], "descriptor": {"name": "grype"}, "source": {"type": "cyclonedx-json"}})
-    checksum_files(tmp_path)
+    refresh_exception_evidence(tmp_path)
     return tmp_path
+
+
+def refresh_exception_evidence(folder: Path) -> None:
+    metadata = load_json(folder / "status.json")
+    metadata["controls"]["exceptions"] = collect_exception_evidence(folder, metadata)
+    write_json(folder / "status.json", metadata)
+    checksum_files(folder)
 
 
 def test_gate_accepts_complete_valid_evidence(valid_container_evidence: Path) -> None:
@@ -111,17 +120,53 @@ def test_gate_accepts_complete_valid_evidence(valid_container_evidence: Path) ->
 
 def test_gate_recomputes_policy_instead_of_trusting_pass_label(valid_container_evidence: Path) -> None:
     write_json(valid_container_evidence / "trivy.json", report([finding("CRITICAL", "2.0")]))
-    checksum_files(valid_container_evidence)
+    refresh_exception_evidence(valid_container_evidence)
     assert evaluate_job(valid_container_evidence, "container")["status"] == "FAIL"
 
 
 def test_gate_accepts_unfixed_critical_and_grype_findings(valid_container_evidence: Path) -> None:
     write_json(valid_container_evidence / "trivy.json", report([finding("CRITICAL")]))
     grype = load_json(valid_container_evidence / "grype.json")
-    grype["matches"] = [{"vulnerability": {"id": "CVE-TEST", "severity": "Critical"}, "artifact": {"name": "example"}}]
+    grype["matches"] = [{"vulnerability": {"id": "CVE-TEST", "severity": "Critical"}, "artifact": {"name": "example", "version": "1.0"}}]
     write_json(valid_container_evidence / "grype.json", grype)
-    checksum_files(valid_container_evidence)
+    refresh_exception_evidence(valid_container_evidence)
     assert evaluate_job(valid_container_evidence, "container")["status"] == "PASS"
+
+
+def test_gate_rejects_altered_exception_evidence(valid_container_evidence: Path) -> None:
+    exceptions = load_json(valid_container_evidence / "exceptions.json")
+    exceptions["lifecycle_counts"]["active"] += 1
+    write_json(valid_container_evidence / "exceptions.json", exceptions)
+    checksum_files(valid_container_evidence)
+    assert evaluate_job(valid_container_evidence, "container")["status"] == "ERROR"
+
+
+def test_gate_rejects_missing_exception_evidence(valid_container_evidence: Path) -> None:
+    (valid_container_evidence / "exceptions.json").unlink()
+    checksum_files(valid_container_evidence)
+    assert evaluate_job(valid_container_evidence, "container")["status"] == "ERROR"
+
+
+@pytest.mark.parametrize(("scanner", "decision"), [("trivy", "FAIL"), ("grype", "PASS")])
+def test_approved_exception_does_not_override_gate_policy(
+    valid_container_evidence: Path, monkeypatch: pytest.MonkeyPatch, scanner: str, decision: str
+) -> None:
+    from scripts import exception_manager
+    from tests.test_exception_manager import approved_record
+    folder = valid_container_evidence
+    register = folder / "synthetic-register.yml"
+    register.write_text(yaml.safe_dump({"schema_version": 1, "exceptions": [approved_record(scanner)]}), encoding="utf-8")
+    monkeypatch.setattr(exception_manager, "REGISTER", register)
+    if scanner == "trivy":
+        write_json(folder / "trivy.json", report([finding("CRITICAL", "2.0")]))
+    else:
+        data = load_json(folder / "grype.json")
+        data["matches"] = [{"artifact": {"name": "example", "version": "1.0"}, "vulnerability": {
+            "id": "CVE-TEST", "severity": "Critical", "fix": {"state": "fixed", "versions": ["2.0"]}}}]
+        write_json(folder / "grype.json", data)
+    refresh_exception_evidence(folder)
+    assert load_json(folder / "exceptions.json")["exceptions"][0]["state"] == "remediation-review-required"
+    assert evaluate_job(folder, "container")["status"] == decision
 
 
 @pytest.mark.parametrize("change", ["commit", "image", "scanner_error", "missing", "runtime", "checksum"])

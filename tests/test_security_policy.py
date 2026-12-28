@@ -18,7 +18,7 @@ def report(findings: list[dict]) -> dict:
 
 
 def finding(severity: str, fixed: str = "") -> dict:
-    return {"VulnerabilityID": "CVE-TEST", "PkgName": "example", "Severity": severity, "FixedVersion": fixed}
+    return {"VulnerabilityID": "CVE-TEST", "PkgName": "example", "InstalledVersion": "1.0", "Severity": severity, "FixedVersion": fixed}
 
 
 @pytest.mark.parametrize(("findings", "status", "fixed", "unfixed"), [

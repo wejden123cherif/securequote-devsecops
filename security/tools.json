@@ -9,6 +9,7 @@
   },
   "semgrep": {"version": "1.190.0", "source": "https://pypi.org/project/semgrep/1.190.0/"},
   "jsonschema": {"version": "4.26.0", "source": "https://pypi.org/project/jsonschema/4.26.0/"},
+  "pyyaml": {"version": "6.0.5", "source": "https://pypi.org/project/PyYAML/6.0.5/", "verified_at": "2026-12-28"},
   "cyclonedx_schemas": {
     "release": "1.7.2", "commit": "349314a9d7671d7d2ca5b711a725f49a73979da6",
     "source": "https://github.com/CycloneDX/specification/tree/349314a9d7671d7d2ca5b711a725f49a73979da6/schema",

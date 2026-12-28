@@ -714,6 +714,12 @@ and the [official DORA text](https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/
 
 ### Validation, review, and interview guide
 
+Phase 4A adds [vulnerability exception management](security/exceptions.md) using
+existing scanner reports. The two Perl candidates are pending, not approved.
+Exceptions never override fixable-critical Trivy blocking; Grype findings remain
+informational. See [governance and compliance objectives](docs/compliance.md) for
+selected ISO/IEC 27001:2022 and DORA mappings, evidence, planned controls and gaps.
+
 See [security/README.md](security/README.md) for file responsibilities, safe fake
 secret demonstrations, local commands, GitLab comparisons, limitations, and
 troubleshooting. Application and policy tests share the existing Pytest command:
