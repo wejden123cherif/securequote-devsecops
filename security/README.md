@@ -14,6 +14,8 @@ preliminary compliance mapping. This guide covers operation and maintenance.
 | `scripts/ci_checks.py` | Runs tests, source/history scans, static tools, one image build, runtime checks, Trivy, Syft and Grype. |
 | `scripts/security_gate.py` | Checks real upstream job results and re-evaluates downloaded, checksummed evidence. |
 | `scripts/exception_manager.py` | Annotates existing findings with scoped risk records without changing release thresholds. |
+| `scripts/security_notifications.py`, `tests/test_security_notifications.py` | Verified blocking-finding issues, sanitized content, deduplication and conservative exact-fix closure; API writes are mocked in tests. |
+| `security/notifications.md` | Phase 4B trust boundaries, permissions, lifecycle, artifacts, troubleshooting and GitLab comparison. |
 | `security/exceptions.yml`, `security/exceptions.md` | Pending candidates, schema, lifecycle, approval requirements and original report provenance. |
 | `docs/compliance.md` | Selected ISO/DORA objectives, evidence mapping, planned controls and limitations. |
 | `scripts/image_delivery.py` | Exports the built ID, checks the archive, loads without rebuilding, pushes, signs and verifies. |
@@ -167,7 +169,8 @@ who can change the workflow/policies can change what they enforce. SHA256
 checksums detect transfer corruption but are not independently signed audit
 records. Artifact access/retention is bounded by GitHub settings and free quotas.
 Phase 4A adds exception lifecycle tracking, without mandatory policy waivers.
-There is no external archive, notification, deployment,
+Phase 4B adds trusted-push GitHub Issue notifications using the built-in token;
+see [notifications.md](notifications.md). There is no external archive, deployment,
 policy controller, runtime threat sensor or monitoring integration in this phase.
 
 ## Updating pins

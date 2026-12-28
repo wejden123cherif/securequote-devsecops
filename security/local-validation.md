@@ -71,3 +71,29 @@ files remain unchanged. The unrelated pre-existing untracked file was untouched.
 See [exceptions.md](exceptions.md) for original evidence provenance, dated Debian
 advisory checks and limitations, and [compliance.md](../docs/compliance.md) for
 governance objectives. No exceptions were approved and no commit or push was made.
+
+## Phase 4B validation — 2026-12-28
+
+| Check | Actual local result |
+| --- | --- |
+| Complete Pytest suite | PASS: **232 tests**, including **65 notification cases**; JUnit at `reports/application/phase4b-junit.xml`. Final run completed in 25.77 seconds. |
+| Actionlint 1.7.12 | PASS: exit code 0 for `.github/workflows/devsecops.yml`. |
+| Dependency consistency | PASS: `pip check` reported no broken requirements. No dependency installation or pin change was needed. |
+| Diff whitespace validation | PASS. |
+| Notification conditions | Tests cover exact trusted refs, fork/PR/manual/tag rejection, real gate-result agreement, stale attempts, missing/checksum-invalid evidence and image association. |
+| Findings versus errors | Tests cover blocking/nonblocking Trivy results, valid redacted Gitleaks detections, export detections, scanner error codes and infrastructure errors without invented vulnerability notifications. |
+| Privacy and API behavior | Tests cover rejected public markup/mentions, omission of secret values/locations/descriptions, sanitized API errors, bounded pagination, label creation/preservation and persisted partial progress. |
+| Deduplication and remediation | Tests cover repeat/update/reopen, multiple installed versions, separate branches, duplicate-issue errors, stale-head writes, exact-fix closure and rejection of absent/wrong packages, wrong versions/ecosystems, residual findings and incomplete coverage. Secrets never auto-close. |
+| Hosted workflow and real issue API writes | **NOT EXECUTED**. API calls were mocked; no real issues were created, edited or closed. Local validation does not prove hosted token permissions, artifact access or notification delivery. |
+
+The first focused run exposed a test-fixture setup error (the temporary root
+lacked `security/tools.json`); the fixture was corrected. The final full suite
+passed. Existing gate, scanner/exception policies, publication restrictions,
+application, Dockerfile, Compose and dependency pins were not changed. Phase 4B
+adds no vulnerable dependency and performs no image build or vulnerability scan.
+An earlier local demo candidate draft remains separate from this implementation.
+An unrelated workspace deletion was left untouched. No commit or push was made.
+
+See [notifications.md](notifications.md) for operation, trust boundaries,
+GitLab comparisons and limitations, and [compliance.md](../docs/compliance.md)
+for the updated selected ISO/DORA alignment and evidence mapping.

@@ -226,6 +226,59 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # Notification results never replace the mandatory gate or authorize publication.
+  security-notification:
+    name: Notify blocking findings and verify specific remediation
+    needs: [security-gate]
+    if: >-
+      ${{ !cancelled() &&
+          (needs.security-gate.result == 'success' || needs.security-gate.result == 'failure') &&
+          github.event_name == 'push' &&
+          github.repository == 'wejden123cherif/securequote-devsecops' &&
+          (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/demo/trivy-security-gate') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    # Serialize mutations across both branches, including label creation.
+    concurrency:
+      group: securequote-security-notifications-${{ github.repository }}
+      cancel-in-progress: false
+    steps:
+      - name: Check out trusted notification code
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Download gate and producer evidence without rescanning
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: evidence-*-${{ github.run_attempt }}
+          path: gate-input/
+      - name: Install existing offline evidence validator
+        run: python -m pip install --no-cache-dir -r security/requirements-policy.txt
+      - name: Deduplicate issues and match verified remediation
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GATE_RESULT: ${{ needs.security-gate.result }}
+        run: python -m scripts.security_notifications
+      - name: Finalize notification evidence even after setup or API failure
+        if: ${{ always() && steps.checkout.outcome == 'success' }}
+        run: python -m scripts.evidence notifications
+      - name: Preserve notification decisions and partial API progress
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: security-notifications-${{ github.run_attempt }}
+          path: reports/notifications/
+          if-no-files-found: error
+          retention-days: 30
+
   publish-sign:
     name: Publish, keylessly sign, and verify the scanned image
     needs: [security-gate]
