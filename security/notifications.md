@@ -116,8 +116,9 @@ The always-uploaded `security-notifications-<attempt>` artifact retains:
 
 - `notifications.json`: input assessment, safe normalized identities, evidence
   errors and completed API actions/issue numbers, including partial progress.
-- `summary.md`: readable action list with issue links, also appended to the
-  GitHub Actions summary.
+- `presentation.json` and `summary.md`: job-specific action list with verified
+  context and issue links. Only the explicit evidence finalizer writes the
+  GitHub Actions step summary; tests never inherit its command-file destination.
 - `status.json` and `checksums.json`: notification processing status, context,
   tool manifest and integrity inventory.
 

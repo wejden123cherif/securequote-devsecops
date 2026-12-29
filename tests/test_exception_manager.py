@@ -240,7 +240,8 @@ def test_invalid_register_still_produces_json_and_safe_summary(inputs: tuple, mo
     result = manager.collect_exception_evidence(folder, metadata, register=register, today=TODAY)
     assert result["status"] == "ERROR"
     assert load_json(folder / "exceptions.json")["errors"]
-    assert "Evaluation error" in summary.read_text(encoding="utf-8")
+    assert not summary.exists()  # Collection cannot write an ambient CI summary.
+    assert "Evaluation errors" in manager.exception_summary(load_json(folder / "exceptions.json"))
 
 
 def test_summary_escapes_user_text(inputs: tuple) -> None:
