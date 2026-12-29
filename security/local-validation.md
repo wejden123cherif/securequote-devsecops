@@ -97,3 +97,56 @@ An unrelated workspace deletion was left untouched. No commit or push was made.
 See [notifications.md](notifications.md) for operation, trust boundaries,
 GitLab comparisons and limitations, and [compliance.md](../docs/compliance.md)
 for the updated selected ISO/DORA alignment and evidence mapping.
+
+## Reporting correction and governance validation — 2026-12-29
+
+The repository audit found CI/scanner/gate, exception, Issue and signed-image
+delivery implementations. No Kubernetes/Kyverno, Falco, Terraform/Checkov,
+Grafana or external S3-compatible archive implementation was found. Those
+capabilities are documented as planned gaps, not tested operating controls.
+Exact ISO references remain provisional pending licensed-edition verification;
+public ISO pages and the official DORA PDF were consulted for the mapping boundary.
+
+| Check | Actual local result |
+| --- | --- |
+| Final complete Pytest suite | **307 passed**, 0 failed/errors/skipped, in **84.13 seconds**, Python **3.12.10**. Includes 31 reporting cases and 44 governance/compliance cases beyond the original 232 tests. |
+| Earlier reporting-isolation phase | 263 passed; later first governance run 303 passed; three additional evidence-adapter cases passed separately before the final combined run. |
+| CI side-effect isolation | Full suite launched with synthetic summary/output/environment command-file sentinels and CI tokens. All three sentinels remained byte-for-byte unchanged. Existing application/container/secrets/static/gate/notification/release reports remained unchanged. No real API writes, scans or image publication. |
+| Governance catalogs | PASS: 18 policies, 22 controls, 16 educational risks, valid IDs/scores/roles/reviews and policy/risk/exception references. No current due-review warnings on 2026-12-29. |
+| Catalog-derived documentation | PASS: `python -m scripts.governance_docs --check`; generated matrices match the single mapping catalog. |
+| Actionlint | PASS: existing pinned **1.7.12**, exit 0 on modified `.github/workflows/devsecops.yml`. |
+| Dependency consistency | PASS: `python -m pip check`, no broken requirements. Existing isolated Python environment synchronized to the unchanged dev requirements. No dependency pins changed. |
+| JSON/YAML and malformed/missing evidence | Catalog validation and tests cover duplicate YAML keys/aliases, missing fields, references, dates, scores, invalid states, checksum tampering, historical context, malformed Trivy, missing evidence, skipped jobs and bounded sanitized output. |
+| Actual local missing-input report | Generated successfully under `reports/governance-local/missing-evidence/`; unavailable current controls are MISSING_EVIDENCE, planned/no-adapter controls NOT_RUN, never clean PASS. Manifest is verifiable. |
+| Successful/failed evidence adapters | Synthetic fixtures exercise all existing producer types, Trivy execution PASS/policy FAIL, Grype informational findings, unchanged input bytes and required Cosign verification evidence. Fixtures are not real vulnerability/registry results. |
+| Mandatory behavior | Existing application, Dockerfile, Compose, dependency pins, scanner policies, security gate, exception register and tool manifest unchanged. Prior notification/publication job permissions and eligibility unchanged; new reporting job has only contents:read and no release-authorizing output. |
+| Hosted Actions, Issue APIs, GHCR and Cosign | **NOT EXECUTED in this phase**. No hosted run, real notification, registry publication or signature verification is claimed. |
+| Dashboard and external archive validation | **NOT APPLICABLE: configurations/implementations absent**. No dashboard provisioned, archive uploaded, external retention/immutability or retrieval proven. |
+
+Reproduction commands from the project root (use the existing Python 3.12 dev
+environment; the actual run used `.ci-tools/trivy-demo/test-venv/Scripts/python.exe`):
+
+```powershell
+python -m pytest -q
+python -m pip check
+python -m scripts.validate_governance
+python -m scripts.governance_docs --check
+python -m scripts.compliance_report --inputs gate-input
+.venv/ci-bin/actionlint.exe .github/workflows/devsecops.yml
+git diff --check
+```
+
+Ignored local validation evidence: `reports/reporting-correction/final-junit.xml`,
+`pytest.log`, `validation.json`; catalog validation at
+`reports/governance-local/validation.json`. The complete-suite sentinel harness
+is local validation only, not a production workflow dependency. Synthetic summary
+examples are explicitly labeled in `docs/reporting-examples.md`.
+
+Initial focused runs exposed fixture inventory-copy and empty-Grype expectation
+mistakes; they were corrected before the passing final run. Reporting isolation
+also required supporting Windows' standard-library socketpair implementation
+without permitting arbitrary external connections. No failures were ignored.
+The demonstration dependency remains `langchain-core==0.3.81` as found in HEAD;
+its scan/remediation outcome is not established by these tests. No risk approval,
+organizational certification, full DORA compliance or accepted residual risk is
+claimed. Nothing was committed, pushed, deployed or published automatically.

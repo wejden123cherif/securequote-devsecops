@@ -1,0 +1,613 @@
+# Educational estimates; no residual risk has been accepted by organizational management.
+schema_version: 1
+risks:
+- id: RISK-001
+  asset: Source and Git history
+  description: Secrets exposed in source/history
+  threat_scenario: A developer commits a real credential; an observer uses it
+  business_impact: Unauthorized access and disclosure
+  inherent_likelihood: 4
+  inherent_impact: 5
+  inherent_score: 20
+  existing_controls:
+  - CTL-001
+  - CTL-008
+  treatment: mitigate
+  residual_likelihood: 2
+  residual_impact: 5
+  residual_score: 10
+  score_justification: 'Educational estimate: existing detection or isolation reduces
+    assumed likelihood; impact remains unchanged and effectiveness is not independently
+    measured.'
+  owner: devsecops-engineer
+  treatment_status: in-progress
+  review_on: '2027-01-11'
+  policy_ids:
+  - SEC-001
+  - SEC-008
+  exception_ids: []
+  evidence:
+  - .github/workflows/devsecops.yml; repository settings review remains external
+  - reports/secrets/checksums.json
+  - reports/secrets/gitleaks-dir.json
+  - reports/secrets/gitleaks-git.json
+  - reports/secrets/status.json
+  iso:
+  - 6.1.2
+  - 6.1.3
+  dora:
+  - Article 6
+  - Article 8
+- id: RISK-002
+  asset: Python application dependencies
+  description: Vulnerable application dependency
+  threat_scenario: Known vulnerable code is installed in the application image
+  business_impact: Service compromise or loss of quotation integrity
+  inherent_likelihood: 4
+  inherent_impact: 4
+  inherent_score: 16
+  existing_controls:
+  - CTL-002
+  - CTL-006
+  - CTL-019
+  - CTL-012
+  treatment: mitigate
+  residual_likelihood: 3
+  residual_impact: 4
+  residual_score: 12
+  score_justification: 'Educational estimate: existing detection or isolation reduces
+    assumed likelihood; impact remains unchanged and effectiveness is not independently
+    measured.'
+  owner: application-owner
+  treatment_status: in-progress
+  review_on: '2027-01-11'
+  policy_ids:
+  - SEC-002
+  - SEC-006
+  - SEC-012
+  exception_ids: []
+  evidence:
+  - reports/application/checksums.json
+  - reports/application/junit.xml
+  - reports/application/status.json
+  - reports/container/build.json
+  - reports/container/checksums.json
+  - reports/container/status.json
+  - reports/container/trivy.json
+  - reports/notifications/checksums.json
+  - reports/notifications/notifications.json
+  - reports/notifications/status.json
+  - reports/static/checksums.json
+  - reports/static/hadolint.json
+  - reports/static/semgrep.json
+  - reports/static/status.json
+  iso:
+  - 6.1.2
+  - 6.1.3
+  dora:
+  - Article 6
+  - Article 8
+- id: RISK-003
+  asset: Container operating system
+  description: Vulnerable OS packages
+  threat_scenario: A vulnerable image package is reachable by an attacker
+  business_impact: Container compromise and service interruption
+  inherent_likelihood: 4
+  inherent_impact: 4
+  inherent_score: 16
+  existing_controls:
+  - CTL-002
+  - CTL-003
+  - CTL-005
+  - CTL-007
+  treatment: mitigate
+  residual_likelihood: 3
+  residual_impact: 4
+  residual_score: 12
+  score_justification: 'Educational estimate: existing detection or isolation reduces
+    assumed likelihood; impact remains unchanged and effectiveness is not independently
+    measured.'
+  owner: infrastructure-administrator
+  treatment_status: in-progress
+  review_on: '2027-01-11'
+  policy_ids:
+  - SEC-002
+  - SEC-003
+  - SEC-005
+  - SEC-007
+  exception_ids:
+  - SQ-EX-2026-001
+  - SQ-EX-2026-002
+  evidence:
+  - reports/container/build.json
+  - reports/container/checksums.json
+  - reports/container/grype.json
+  - reports/container/status.json
+  - reports/container/trivy.json
+  iso:
+  - 6.1.2
+  - 6.1.3
+  dora:
+  - Article 6
+  - Article 8
+- id: RISK-004
+  asset: Release process
+  description: Unpatched critical vulnerability
+  threat_scenario: A fixable critical finding is released without remediation
+  business_impact: Critical service compromise
+  inherent_likelihood: 4
+  inherent_impact: 5
+  inherent_score: 20
+  existing_controls:
+  - CTL-002
+  - CTL-020
+  - CTL-012
+  treatment: avoid
+  residual_likelihood: 2
+  residual_impact: 5
+  residual_score: 10
+  score_justification: 'Educational estimate: existing detection or isolation reduces
+    assumed likelihood; impact remains unchanged and effectiveness is not independently
+    measured.'
+  owner: risk-owner
+  treatment_status: in-progress
+  review_on: '2027-01-11'
+  policy_ids:
+  - SEC-002
+  - SEC-012
+  exception_ids: []
+  evidence:
+  - reports/container/build.json
+  - reports/container/checksums.json
+  - reports/container/status.json
+  - reports/container/trivy.json
+  - reports/gate/checksums.json
+  - reports/gate/presentation.json
+  - reports/gate/status.json
+  - reports/notifications/checksums.json
+  - reports/notifications/notifications.json
+  - reports/notifications/status.json
+  iso:
+  - 6.1.2
+  - 6.1.3
+  dora:
+  - Article 6
+  - Article 8
+- id: RISK-005
+  asset: Registry image
+  description: Unauthorized image modification
+  threat_scenario: An attacker substitutes an image or its tag
+  business_impact: Execution of unauthorized code
+  inherent_likelihood: 3
+  inherent_impact: 5
+  inherent_score: 15
+  existing_controls:
+  - CTL-009
+  - CTL-010
+  treatment: mitigate
+  residual_likelihood: 2
+  residual_impact: 5
+  residual_score: 10
+  score_justification: 'Educational estimate: existing detection or isolation reduces
+    assumed likelihood; impact remains unchanged and effectiveness is not independently
+    measured.'
+  owner: application-owner
+  treatment_status: in-progress
+  review_on: '2027-01-11'
+  policy_ids:
+  - SEC-009
+  - SEC-010
+  exception_ids: []
+  evidence:
+  - reports/release/checksums.json
+  - reports/release/cosign-verification.json
+  - reports/release/publication.json
+  - reports/release/status.json
+  iso:
+  - 6.1.2
+  - 6.1.3
+  dora:
+  - Article 6
+  - Article 8
+- id: RISK-006
+  asset: Build and supply chain
+  description: Compromised software supply chain
+  threat_scenario: Dependency, action or tool publisher is compromised
+  business_impact: Malicious code reaches signed deliverables
+  inherent_likelihood: 4
+  inherent_impact: 5
+  inherent_score: 20
+  existing_controls:
+  - CTL-004
+  - CTL-009
+  - CTL-010
+  - CTL-020
+  treatment: mitigate
+  residual_likelihood: 3
+  residual_impact: 5
+  residual_score: 15
+  score_justification: 'Educational estimate: existing detection or isolation reduces
+    assumed likelihood; impact remains unchanged and effectiveness is not independently
+    measured.'
+  owner: devsecops-engineer
+  treatment_status: in-progress
+  review_on: '2027-01-11'
+  policy_ids:
+  - SEC-002
+  - SEC-004
+  - SEC-009
+  - SEC-010
+  exception_ids: []
+  evidence:
+  - reports/container/build.json
+  - reports/container/checksums.json
+  - reports/container/sbom.cdx.json
+  - reports/container/status.json
+  - reports/gate/checksums.json
+  - reports/gate/presentation.json
+  - reports/gate/status.json
+  - reports/release/checksums.json
+  - reports/release/cosign-verification.json
+  - reports/release/publication.json
+  - reports/release/status.json
+  iso:
+  - 6.1.2
+  - 6.1.3
+  dora:
+  - Article 6
+  - Article 8
+- id: RISK-007
+  asset: CI tokens and workflow
+  description: Excessive CI permissions
+  threat_scenario: A modified workflow abuses unnecessary write authority
+  business_impact: Source, package or issue tampering
+  inherent_likelihood: 4
+  inherent_impact: 4
+  inherent_score: 16
+  existing_controls:
+  - CTL-008
+  - CTL-009
+  treatment: mitigate
+  residual_likelihood: 2
+  residual_impact: 4
+  residual_score: 8
+  score_justification: 'Educational estimate: existing detection or isolation reduces
+    assumed likelihood; impact remains unchanged and effectiveness is not independently
+    measured.'
+  owner: devsecops-engineer
+  treatment_status: in-progress
+  review_on: '2027-01-11'
+  policy_ids:
+  - SEC-008
+  - SEC-009
+  exception_ids: []
+  evidence:
+  - .github/workflows/devsecops.yml; repository settings review remains external
+  - reports/release/checksums.json
+  - reports/release/cosign-verification.json
+  - reports/release/publication.json
+  - reports/release/status.json
+  iso:
+  - 6.1.2
+  - 6.1.3
+  dora:
+  - Article 6
+  - Article 8
+- id: RISK-008
+  asset: GitHub-hosted runner
+  description: Compromised build runner
+  threat_scenario: A malicious build step controls the runner and evidence
+  business_impact: Token misuse and fabricated build outputs
+  inherent_likelihood: 3
+  inherent_impact: 5
+  inherent_score: 15
+  existing_controls:
+  - CTL-008
+  - CTL-020
+  treatment: mitigate
+  residual_likelihood: 3
+  residual_impact: 5
+  residual_score: 15
+  score_justification: 'Educational estimate: no demonstrated prevention justifies
+    reducing likelihood; modeled exposure remains unchanged.'
+  owner: devsecops-engineer
+  treatment_status: in-progress
+  review_on: '2027-01-11'
+  policy_ids:
+  - SEC-002
+  - SEC-008
+  exception_ids: []
+  evidence:
+  - .github/workflows/devsecops.yml; repository settings review remains external
+  - reports/gate/checksums.json
+  - reports/gate/presentation.json
+  - reports/gate/status.json
+  iso:
+  - 6.1.2
+  - 6.1.3
+  dora:
+  - Article 6
+  - Article 8
+- id: RISK-009
+  asset: Container isolation
+  description: Container privilege escalation
+  threat_scenario: Application compromise exploits container/host weaknesses
+  business_impact: Host impact and cross-workload access
+  inherent_likelihood: 3
+  inherent_impact: 5
+  inherent_score: 15
+  existing_controls:
+  - CTL-007
+  treatment: mitigate
+  residual_likelihood: 2
+  residual_impact: 5
+  residual_score: 10
+  score_justification: 'Educational estimate: existing detection or isolation reduces
+    assumed likelihood; impact remains unchanged and effectiveness is not independently
+    measured.'
+  owner: infrastructure-administrator
+  treatment_status: in-progress
+  review_on: '2027-01-11'
+  policy_ids:
+  - SEC-007
+  exception_ids: []
+  evidence:
+  - reports/container/build.json
+  - reports/container/checksums.json
+  - reports/container/status.json
+  iso:
+  - 6.1.2
+  - 6.1.3
+  dora:
+  - Article 6
+  - Article 8
+- id: RISK-010
+  asset: Future Kubernetes cluster
+  description: Unauthorized Kubernetes deployment
+  threat_scenario: A user deploys an unsigned or privileged workload
+  business_impact: Untrusted workload compromises cluster
+  inherent_likelihood: 3
+  inherent_impact: 5
+  inherent_score: 15
+  existing_controls: []
+  treatment: avoid
+  residual_likelihood: 3
+  residual_impact: 5
+  residual_score: 15
+  score_justification: 'Educational estimate: no demonstrated prevention justifies
+    reducing likelihood; modeled exposure remains unchanged.'
+  owner: infrastructure-administrator
+  treatment_status: proposed
+  review_on: '2027-01-11'
+  policy_ids:
+  - SEC-013
+  exception_ids: []
+  evidence:
+  - No operating evidence; planned capability only
+  iso:
+  - 6.1.2
+  - 6.1.3
+  dora:
+  - Article 6
+  - Article 8
+- id: RISK-011
+  asset: Future runtime workloads
+  description: Malicious runtime activity
+  threat_scenario: An intruder opens a shell or changes workload behavior
+  business_impact: Disclosure, persistence and service disruption
+  inherent_likelihood: 3
+  inherent_impact: 5
+  inherent_score: 15
+  existing_controls: []
+  treatment: mitigate
+  residual_likelihood: 3
+  residual_impact: 5
+  residual_score: 15
+  score_justification: 'Educational estimate: no demonstrated prevention justifies
+    reducing likelihood; modeled exposure remains unchanged.'
+  owner: security-analyst
+  treatment_status: proposed
+  review_on: '2027-01-11'
+  policy_ids:
+  - SEC-014
+  exception_ids: []
+  evidence:
+  - No operating evidence; planned capability only
+  iso:
+  - 6.1.2
+  - 6.1.3
+  dora:
+  - Article 6
+  - Article 8
+- id: RISK-012
+  asset: Future infrastructure configuration
+  description: Insecure infrastructure configuration
+  threat_scenario: Misconfiguration exposes services or grants excessive privileges
+  business_impact: Unauthorized access or outage
+  inherent_likelihood: 3
+  inherent_impact: 5
+  inherent_score: 15
+  existing_controls: []
+  treatment: avoid
+  residual_likelihood: 3
+  residual_impact: 5
+  residual_score: 15
+  score_justification: 'Educational estimate: no demonstrated prevention justifies
+    reducing likelihood; modeled exposure remains unchanged.'
+  owner: infrastructure-administrator
+  treatment_status: proposed
+  review_on: '2027-01-11'
+  policy_ids:
+  - SEC-015
+  exception_ids: []
+  evidence:
+  - No operating evidence; planned capability only
+  iso:
+  - 6.1.2
+  - 6.1.3
+  dora:
+  - Article 6
+  - Article 8
+- id: RISK-013
+  asset: Security and audit evidence
+  description: Evidence loss or modification
+  threat_scenario: Artifact retention expires or reports/checksums are replaced
+  business_impact: Investigation and assurance cannot reconstruct execution
+  inherent_likelihood: 4
+  inherent_impact: 4
+  inherent_score: 16
+  existing_controls:
+  - CTL-016
+  - CTL-020
+  - CTL-017
+  treatment: mitigate
+  residual_likelihood: 3
+  residual_impact: 4
+  residual_score: 12
+  score_justification: 'Educational estimate: existing detection or isolation reduces
+    assumed likelihood; impact remains unchanged and effectiveness is not independently
+    measured.'
+  owner: compliance-officer
+  treatment_status: in-progress
+  review_on: '2027-01-11'
+  policy_ids:
+  - SEC-002
+  - SEC-016
+  - SEC-017
+  exception_ids: []
+  evidence:
+  - reports/compliance/compliance-report.json
+  - reports/gate/checksums.json
+  - reports/gate/presentation.json
+  - reports/gate/status.json
+  - reports/governance/validation.json
+  iso:
+  - 6.1.2
+  - 6.1.3
+  dora:
+  - Article 6
+  - Article 8
+- id: RISK-014
+  asset: Quotation availability
+  description: Unavailable application service
+  threat_scenario: Resource exhaustion, dependency failure or deployment failure interrupts
+    API
+  business_impact: Customers cannot obtain quotations
+  inherent_likelihood: 3
+  inherent_impact: 4
+  inherent_score: 12
+  existing_controls:
+  - CTL-007
+  - CTL-019
+  treatment: mitigate
+  residual_likelihood: 3
+  residual_impact: 4
+  residual_score: 12
+  score_justification: 'Educational estimate: no demonstrated prevention justifies
+    reducing likelihood; modeled exposure remains unchanged.'
+  owner: application-owner
+  treatment_status: in-progress
+  review_on: '2027-01-11'
+  policy_ids:
+  - SEC-006
+  - SEC-007
+  exception_ids: []
+  evidence:
+  - reports/application/checksums.json
+  - reports/application/junit.xml
+  - reports/application/status.json
+  - reports/container/build.json
+  - reports/container/checksums.json
+  - reports/container/status.json
+  iso:
+  - 6.1.2
+  - 6.1.3
+  dora:
+  - Article 6
+  - Article 8
+- id: RISK-015
+  asset: Third-party dependencies
+  description: Compromised third-party dependencies
+  threat_scenario: An upstream release contains malicious logic not described by CVEs
+  business_impact: Unauthorized behavior in trusted code
+  inherent_likelihood: 3
+  inherent_impact: 5
+  inherent_score: 15
+  existing_controls:
+  - CTL-004
+  - CTL-005
+  - CTL-006
+  treatment: mitigate
+  residual_likelihood: 3
+  residual_impact: 5
+  residual_score: 15
+  score_justification: 'Educational estimate: no demonstrated prevention justifies
+    reducing likelihood; modeled exposure remains unchanged.'
+  owner: devsecops-engineer
+  treatment_status: in-progress
+  review_on: '2027-01-11'
+  policy_ids:
+  - SEC-004
+  - SEC-005
+  - SEC-006
+  exception_ids: []
+  evidence:
+  - reports/container/build.json
+  - reports/container/checksums.json
+  - reports/container/grype.json
+  - reports/container/sbom.cdx.json
+  - reports/container/status.json
+  - reports/static/checksums.json
+  - reports/static/hadolint.json
+  - reports/static/semgrep.json
+  - reports/static/status.json
+  iso:
+  - 6.1.2
+  - 6.1.3
+  dora:
+  - Article 6
+  - Article 8
+- id: RISK-016
+  asset: Exception register
+  description: Expired or improperly approved exceptions
+  threat_scenario: A stale proposal is treated as authorized acceptance
+  business_impact: Unreviewed exposure and accountability gaps
+  inherent_likelihood: 4
+  inherent_impact: 4
+  inherent_score: 16
+  existing_controls:
+  - CTL-011
+  - CTL-012
+  - CTL-017
+  treatment: mitigate
+  residual_likelihood: 2
+  residual_impact: 4
+  residual_score: 8
+  score_justification: 'Educational estimate: existing detection or isolation reduces
+    assumed likelihood; impact remains unchanged and effectiveness is not independently
+    measured.'
+  owner: risk-owner
+  treatment_status: in-progress
+  review_on: '2027-01-11'
+  policy_ids:
+  - SEC-011
+  - SEC-012
+  - SEC-017
+  exception_ids:
+  - SQ-EX-2026-001
+  - SQ-EX-2026-002
+  evidence:
+  - reports/compliance/compliance-report.json
+  - reports/container/checksums.json
+  - reports/container/exceptions.json
+  - reports/container/status.json
+  - reports/governance/validation.json
+  - reports/notifications/checksums.json
+  - reports/notifications/notifications.json
+  - reports/notifications/status.json
+  iso:
+  - 6.1.2
+  - 6.1.3
+  dora:
+  - Article 6
+  - Article 8

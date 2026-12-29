@@ -1,0 +1,1099 @@
+# Single source of truth for selected compliance mappings. No management approval implied.
+schema_version: 1
+policies:
+- id: SEC-001
+  name: Secret detection
+  objective: Reject source/history secret detections
+  scope: SecureQuote repository, CI and assessment environment
+  requirement: Gitleaks findings block. Execution or report errors block; never expose
+    secret values.
+  enforcement: Gitleaks redacted source and Git-history scans
+  behavior: blocking
+  owner: devsecops-engineer
+  evidence: reports/secrets/checksums.json; reports/secrets/gitleaks-dir.json; reports/secrets/gitleaks-git.json;
+    reports/secrets/status.json
+  review_frequency: Monthly and after material change (proposed human review)
+  exception_rules: Document human review; no automatic risk acceptance, no secret
+    or Trivy waiver; Grype findings stay informational.
+  iso:
+  - A.8.28
+  dora:
+  - Article 9(1)
+- id: SEC-002
+  name: Fixable CRITICAL vulnerabilities
+  objective: Prevent delivery with known fixable critical findings
+  scope: SecureQuote repository, CI and assessment environment
+  requirement: Every CRITICAL Trivy finding with a reported fix blocks, regardless
+    of exception state.
+  enforcement: Trivy JSON re-evaluated by centralized gate
+  behavior: blocking
+  owner: security-analyst
+  evidence: reports/container/build.json; reports/container/checksums.json; reports/container/status.json;
+    reports/container/trivy.json; reports/gate/checksums.json; reports/gate/presentation.json;
+    reports/gate/status.json
+  review_frequency: Monthly and after material change (proposed human review)
+  exception_rules: Document human review; no automatic risk acceptance, no secret
+    or Trivy waiver; Grype findings stay informational.
+  iso:
+  - A.8.8
+  dora:
+  - Article 9(1)
+  - Article 25(1)
+- id: SEC-003
+  name: Unfixed vulnerability visibility
+  objective: Retain unfixed vulnerabilities for human assessment
+  scope: SecureQuote repository, CI and assessment environment
+  requirement: Unfixed findings remain visible; this control shares Trivy evidence
+    and does not count unique vulnerabilities twice.
+  enforcement: Complete Trivy report and fixable/unfixed critical counts
+  behavior: informational
+  owner: risk-owner
+  evidence: reports/container/build.json; reports/container/checksums.json; reports/container/status.json;
+    reports/container/trivy.json
+  review_frequency: Monthly and after material change (proposed human review)
+  exception_rules: Document human review; no automatic risk acceptance, no secret
+    or Trivy waiver; Grype findings stay informational.
+  iso:
+  - A.8.8
+  - 6.1.2
+  - 6.1.3
+  dora:
+  - Article 6
+  - Article 8
+- id: SEC-004
+  name: Mandatory SBOM
+  objective: Maintain an image-linked component inventory
+  scope: SecureQuote repository, CI and assessment environment
+  requirement: Missing, malformed or image-mismatched SBOM blocks the gate.
+  enforcement: Syft CycloneDX with offline schema and inventory validation
+  behavior: blocking
+  owner: devsecops-engineer
+  evidence: reports/container/build.json; reports/container/checksums.json; reports/container/sbom.cdx.json;
+    reports/container/status.json
+  review_frequency: Monthly and after material change (proposed human review)
+  exception_rules: Document human review; no automatic risk acceptance, no secret
+    or Trivy waiver; Grype findings stay informational.
+  iso:
+  - A.5.9
+  dora:
+  - Article 8(1)
+  - Article 8(6)
+- id: SEC-005
+  name: Grype analysis
+  objective: Provide independent SBOM vulnerability visibility
+  scope: SecureQuote repository, CI and assessment environment
+  requirement: Findings remain INFORMATIONAL; scanner execution/report errors remain
+    mandatory failures.
+  enforcement: Grype analyzes the existing CycloneDX inventory
+  behavior: informational
+  owner: security-analyst
+  evidence: reports/container/build.json; reports/container/checksums.json; reports/container/grype.json;
+    reports/container/status.json
+  review_frequency: Monthly and after material change (proposed human review)
+  exception_rules: Document human review; no automatic risk acceptance, no secret
+    or Trivy waiver; Grype findings stay informational.
+  iso:
+  - A.8.8
+  dora:
+  - Article 8
+  - Article 25(1)
+- id: SEC-006
+  name: Secure coding analysis
+  objective: Identify coding and Dockerfile problems
+  scope: SecureQuote repository, CI and assessment environment
+  requirement: Findings are informational. Execution/report errors block. Small local
+    ruleset is not a comprehensive audit.
+  enforcement: Semgrep local rules and Hadolint
+  behavior: mixed
+  owner: developer
+  evidence: reports/application/checksums.json; reports/application/junit.xml; reports/application/status.json;
+    reports/static/checksums.json; reports/static/hadolint.json; reports/static/semgrep.json;
+    reports/static/status.json
+  review_frequency: Monthly and after material change (proposed human review)
+  exception_rules: Document human review; no automatic risk acceptance, no secret
+    or Trivy waiver; Grype findings stay informational.
+  iso:
+  - A.8.28
+  - A.8.29
+  dora:
+  - Article 25(1)
+- id: SEC-007
+  name: Container hardening
+  objective: Reduce privileges and resource exposure
+  scope: SecureQuote repository, CI and assessment environment
+  requirement: Runtime validation must confirm expected UID and actual health binding;
+    hardening does not prevent every escape.
+  enforcement: Compose read-only root, cap_drop ALL, no-new-privileges, UID 10001;
+    runtime validation
+  behavior: blocking
+  owner: devsecops-engineer
+  evidence: reports/container/build.json; reports/container/checksums.json; reports/container/status.json
+  review_frequency: Monthly and after material change (proposed human review)
+  exception_rules: Document human review; no automatic risk acceptance, no secret
+    or Trivy waiver; Grype findings stay informational.
+  iso:
+  - A.8.9
+  - A.8.2
+  dora:
+  - Article 9(1)
+- id: SEC-008
+  name: Least privilege CI
+  objective: Constrain token authority and credential persistence
+  scope: SecureQuote repository, CI and assessment environment
+  requirement: Only notifications receive issues:write; only eligible release receives
+    packages:write and id-token:write. Branch protection is external.
+  enforcement: Job permissions and persist-credentials false in versioned workflow
+  behavior: procedural
+  owner: devsecops-engineer
+  evidence: .github/workflows/devsecops.yml; repository settings review remains external
+  review_frequency: Monthly and after material change (proposed human review)
+  exception_rules: Document human review; no automatic risk acceptance, no secret
+    or Trivy waiver; Grype findings stay informational.
+  iso:
+  - A.8.2
+  - A.5.3
+  dora:
+  - Article 9
+- id: SEC-009
+  name: Controlled image publication
+  objective: Publish only the approved scanned image
+  scope: SecureQuote repository, CI and assessment environment
+  requirement: Release is main-only, exact repository, successful gate and PASS output.
+    Branches and PRs cannot publish.
+  enforcement: Trusted main push condition, gate dependency and exact archive/image
+    transfer
+  behavior: blocking
+  owner: devsecops-engineer
+  evidence: reports/release/checksums.json; reports/release/cosign-verification.json;
+    reports/release/publication.json; reports/release/status.json
+  review_frequency: Monthly and after material change (proposed human review)
+  exception_rules: Document human review; no automatic risk acceptance, no secret
+    or Trivy waiver; Grype findings stay informational.
+  iso:
+  - A.8.32
+  - A.5.21
+  dora:
+  - Article 9
+- id: SEC-010
+  name: Image signing and verification
+  objective: Bind an immutable image digest to expected workflow identity
+  scope: SecureQuote repository, CI and assessment environment
+  requirement: Record digest and verification JSON. No deployment admission enforcement
+    exists yet.
+  enforcement: Cosign OIDC keyless signing and identity/issuer verification
+  behavior: blocking
+  owner: devsecops-engineer
+  evidence: reports/release/checksums.json; reports/release/cosign-verification.json;
+    reports/release/publication.json; reports/release/status.json
+  review_frequency: Monthly and after material change (proposed human review)
+  exception_rules: Document human review; no automatic risk acceptance, no secret
+    or Trivy waiver; Grype findings stay informational.
+  iso:
+  - A.8.24
+  - A.8.32
+  dora:
+  - Article 9
+- id: SEC-011
+  name: Vulnerability exceptions
+  objective: Keep risk proposals specific, owned and time-bounded
+  scope: SecureQuote repository, CI and assessment environment
+  requirement: CI never approves risk. Exceptions cannot override mandatory Trivy
+    policy. Pending and expired records remain visible.
+  enforcement: Exact scanner/package/version register matching, approval completeness,
+    expiry and fix reassessment
+  behavior: mixed
+  owner: risk-owner
+  evidence: docs/responsibilities.md; reports/container/checksums.json; reports/container/exceptions.json;
+    reports/container/status.json; reports/governance/validation.json; security/risk-register.yml
+  review_frequency: Monthly and after material change (proposed human review)
+  exception_rules: Document human review; no automatic risk acceptance, no secret
+    or Trivy waiver; Grype findings stay informational.
+  iso:
+  - 6.1.2
+  - 6.1.3
+  - A.5.2
+  - A.8.8
+  dora:
+  - Article 6
+  - Article 8
+- id: SEC-012
+  name: Security notifications
+  objective: Create accountable remediation work items
+  scope: SecureQuote repository, CI and assessment environment
+  requirement: No raw secret values or scanner diagnostics. API success never changes
+    gate results. Human ownership and deadlines remain required.
+  enforcement: Trusted push Issue automation, deduplication and exact-fix closure
+  behavior: mixed
+  owner: security-analyst
+  evidence: reports/notifications/checksums.json; reports/notifications/notifications.json;
+    reports/notifications/status.json
+  review_frequency: Monthly and after material change (proposed human review)
+  exception_rules: Document human review; no automatic risk acceptance, no secret
+    or Trivy waiver; Grype findings stay informational.
+  iso:
+  - A.8.8
+  - A.5.2
+  dora:
+  - Article 6
+  - Article 9
+- id: SEC-013
+  name: Kubernetes admission
+  objective: Reject unauthorized or nonconforming deployments
+  scope: SecureQuote repository, CI and assessment environment
+  requirement: No manifests/controller/results found. No deployment enforcement claim.
+  enforcement: Planned Kyverno policy and Kubernetes security contexts
+  behavior: planned
+  owner: infrastructure-administrator
+  evidence: Versioned configuration and human review record (execution evidence unavailable)
+  review_frequency: Monthly and after material change (proposed human review)
+  exception_rules: Document human review; no automatic risk acceptance, no secret
+    or Trivy waiver; Grype findings stay informational.
+  iso:
+  - A.8.9
+  - A.8.32
+  dora:
+  - Article 9
+- id: SEC-014
+  name: Runtime threat detection
+  objective: Detect suspicious runtime activity
+  scope: SecureQuote repository, CI and assessment environment
+  requirement: No Falco installation, rules or alert evidence found.
+  enforcement: Planned Falco sensor and alert triage
+  behavior: planned
+  owner: security-analyst
+  evidence: Versioned configuration and human review record (execution evidence unavailable)
+  review_frequency: Monthly and after material change (proposed human review)
+  exception_rules: Document human review; no automatic risk acceptance, no secret
+    or Trivy waiver; Grype findings stay informational.
+  iso:
+  - A.8.16
+  dora:
+  - Article 10
+- id: SEC-015
+  name: Infrastructure security
+  objective: Prevent insecure infrastructure configuration
+  scope: SecureQuote repository, CI and assessment environment
+  requirement: No Terraform/Checkov implementation found. No cloud resources created.
+  enforcement: Planned Terraform review and Checkov evidence
+  behavior: planned
+  owner: infrastructure-administrator
+  evidence: Versioned configuration and human review record (execution evidence unavailable)
+  review_frequency: Monthly and after material change (proposed human review)
+  exception_rules: Document human review; no automatic risk acceptance, no secret
+    or Trivy waiver; Grype findings stay informational.
+  iso:
+  - A.8.9
+  dora:
+  - Article 9
+- id: SEC-016
+  name: Evidence retention and integrity
+  objective: Preserve interpretable execution evidence
+  scope: SecureQuote repository, CI and assessment environment
+  requirement: GitHub retention is 30 days, image archive 1 day. No external archive,
+    authenticated timestamps or immutable record store.
+  enforcement: Per-job SHA256 inventories, run/commit/image binding and always-uploaded
+    artifacts
+  behavior: mixed
+  owner: compliance-officer
+  evidence: Versioned configuration and human review record (execution evidence unavailable);
+    reports/gate/checksums.json; reports/gate/presentation.json; reports/gate/status.json
+  review_frequency: Monthly and after material change (proposed human review)
+  exception_rules: Document human review; no automatic risk acceptance, no secret
+    or Trivy waiver; Grype findings stay informational.
+  iso:
+  - '7.5'
+  - A.5.33
+  - A.5.28
+  dora:
+  - Article 6
+- id: SEC-017
+  name: Continuous compliance reporting
+  objective: Relate observed controls to risks and selected references
+  scope: SecureQuote repository, CI and assessment environment
+  requirement: Per-run report implemented here; historical Grafana data source, dashboard
+    and scheduled reassessment are absent.
+  enforcement: Catalog validation and read-only post-gate report aggregation
+  behavior: procedural
+  owner: compliance-officer
+  evidence: reports/compliance/compliance-report.json; reports/governance/validation.json
+  review_frequency: Monthly and after material change (proposed human review)
+  exception_rules: Document human review; no automatic risk acceptance, no secret
+    or Trivy waiver; Grype findings stay informational.
+  iso:
+  - '9.1'
+  - A.8.16
+  dora:
+  - Article 6
+  - Article 13
+- id: SEC-018
+  name: Incident response
+  objective: Coordinate containment, recovery and learning
+  scope: SecureQuote repository, CI and assessment environment
+  requirement: No operational response team, response exercise or regulatory reporting
+    integration is verified.
+  enforcement: Documented tabletop runbooks and modeled escalation
+  behavior: procedural
+  owner: incident-response-coordinator
+  evidence: docs/incident-response.md; response exercise/case records absent
+  review_frequency: Monthly and after material change (proposed human review)
+  exception_rules: Document human review; no automatic risk acceptance, no secret
+    or Trivy waiver; Grype findings stay informational.
+  iso:
+  - A.5.24
+  - A.5.25
+  - A.5.26
+  - A.5.27
+  - A.5.28
+  dora:
+  - Article 10
+  - Article 11
+  - Article 17
+  - Article 18
+  - Article 19
+controls:
+- id: CTL-001
+  name: Secret detection
+  description: Reject source/history secret detections
+  objective: Reject source/history secret detections
+  policy_ids:
+  - SEC-001
+  risk_ids:
+  - RISK-001
+  iso:
+  - A.8.28
+  dora:
+  - Article 9(1)
+  iso_verification: Provisional exact ISO identifiers; manual verification against
+    licensed 2022 edition required
+  owner: devsecops-engineer
+  enforcement: blocking
+  expected_evidence:
+  - reports/secrets/status.json
+  - reports/secrets/gitleaks-git.json
+  - reports/secrets/gitleaks-dir.json
+  - reports/secrets/checksums.json
+  validation: Revalidate structured producer reports, exact context and SHA256 inventory
+    where available; otherwise human review
+  implementation_status: implemented
+  review_requirements: Monthly and on material change; cadence proposed, not scheduled
+    automatically
+  mechanism: Gitleaks redacted source and Git-history scans
+  limitations: Gitleaks findings block. Execution or report errors block; never expose
+    secret values.
+  source:
+    job: secrets
+    selectors:
+    - gitleaks-dir
+    - gitleaks-git
+- id: CTL-002
+  name: Fixable CRITICAL vulnerabilities
+  description: Prevent delivery with known fixable critical findings
+  objective: Prevent delivery with known fixable critical findings
+  policy_ids:
+  - SEC-002
+  risk_ids:
+  - RISK-002
+  - RISK-003
+  - RISK-004
+  iso:
+  - A.8.8
+  dora:
+  - Article 9(1)
+  - Article 25(1)
+  iso_verification: Provisional exact ISO identifiers; manual verification against
+    licensed 2022 edition required
+  owner: security-analyst
+  enforcement: blocking
+  expected_evidence:
+  - reports/container/status.json
+  - reports/container/build.json
+  - reports/container/trivy.json
+  - reports/container/checksums.json
+  validation: Revalidate structured producer reports, exact context and SHA256 inventory
+    where available; otherwise human review
+  implementation_status: implemented
+  review_requirements: Monthly and on material change; cadence proposed, not scheduled
+    automatically
+  mechanism: Trivy JSON re-evaluated by centralized gate
+  limitations: Every CRITICAL Trivy finding with a reported fix blocks, regardless
+    of exception state.
+  source:
+    job: container
+    selectors:
+    - trivy
+- id: CTL-003
+  name: Unfixed vulnerability visibility
+  description: Retain unfixed vulnerabilities for human assessment
+  objective: Retain unfixed vulnerabilities for human assessment
+  policy_ids:
+  - SEC-003
+  risk_ids:
+  - RISK-003
+  - RISK-004
+  iso:
+  - A.8.8
+  - 6.1.2
+  - 6.1.3
+  dora:
+  - Article 6
+  - Article 8
+  iso_verification: Provisional exact ISO identifiers; manual verification against
+    licensed 2022 edition required
+  owner: risk-owner
+  enforcement: informational
+  expected_evidence:
+  - reports/container/status.json
+  - reports/container/build.json
+  - reports/container/trivy.json
+  - reports/container/checksums.json
+  validation: Revalidate structured producer reports, exact context and SHA256 inventory
+    where available; otherwise human review
+  implementation_status: implemented
+  review_requirements: Monthly and on material change; cadence proposed, not scheduled
+    automatically
+  mechanism: Complete Trivy report and fixable/unfixed critical counts
+  limitations: Unfixed findings remain visible; this control shares Trivy evidence
+    and does not count unique vulnerabilities twice.
+  source:
+    view: unfixed-visibility
+    job: container
+    selectors:
+    - trivy
+- id: CTL-004
+  name: Mandatory SBOM
+  description: Maintain an image-linked component inventory
+  objective: Maintain an image-linked component inventory
+  policy_ids:
+  - SEC-004
+  risk_ids:
+  - RISK-006
+  - RISK-015
+  iso:
+  - A.5.9
+  dora:
+  - Article 8(1)
+  - Article 8(6)
+  iso_verification: Provisional exact ISO identifiers; manual verification against
+    licensed 2022 edition required
+  owner: devsecops-engineer
+  enforcement: blocking
+  expected_evidence:
+  - reports/container/status.json
+  - reports/container/build.json
+  - reports/container/sbom.cdx.json
+  - reports/container/checksums.json
+  validation: Revalidate structured producer reports, exact context and SHA256 inventory
+    where available; otherwise human review
+  implementation_status: implemented
+  review_requirements: Monthly and on material change; cadence proposed, not scheduled
+    automatically
+  mechanism: Syft CycloneDX with offline schema and inventory validation
+  limitations: Missing, malformed or image-mismatched SBOM blocks the gate.
+  source:
+    job: container
+    selectors:
+    - sbom
+- id: CTL-005
+  name: Grype analysis
+  description: Provide independent SBOM vulnerability visibility
+  objective: Provide independent SBOM vulnerability visibility
+  policy_ids:
+  - SEC-005
+  risk_ids:
+  - RISK-003
+  - RISK-015
+  iso:
+  - A.8.8
+  dora:
+  - Article 8
+  - Article 25(1)
+  iso_verification: Provisional exact ISO identifiers; manual verification against
+    licensed 2022 edition required
+  owner: security-analyst
+  enforcement: informational
+  expected_evidence:
+  - reports/container/status.json
+  - reports/container/build.json
+  - reports/container/grype.json
+  - reports/container/checksums.json
+  validation: Revalidate structured producer reports, exact context and SHA256 inventory
+    where available; otherwise human review
+  implementation_status: implemented
+  review_requirements: Monthly and on material change; cadence proposed, not scheduled
+    automatically
+  mechanism: Grype analyzes the existing CycloneDX inventory
+  limitations: Findings remain INFORMATIONAL; scanner execution/report errors remain
+    mandatory failures.
+  source:
+    job: container
+    selectors:
+    - grype
+- id: CTL-006
+  name: Secure coding analysis
+  description: Identify coding and Dockerfile problems
+  objective: Identify coding and Dockerfile problems
+  policy_ids:
+  - SEC-006
+  risk_ids:
+  - RISK-002
+  - RISK-009
+  iso:
+  - A.8.28
+  - A.8.29
+  dora:
+  - Article 25(1)
+  iso_verification: Provisional exact ISO identifiers; manual verification against
+    licensed 2022 edition required
+  owner: developer
+  enforcement: mixed
+  expected_evidence:
+  - reports/static/status.json
+  - reports/static/semgrep.json
+  - reports/static/hadolint.json
+  - reports/static/checksums.json
+  validation: Revalidate structured producer reports, exact context and SHA256 inventory
+    where available; otherwise human review
+  implementation_status: implemented
+  review_requirements: Monthly and on material change; cadence proposed, not scheduled
+    automatically
+  mechanism: Semgrep local rules and Hadolint
+  limitations: Findings are informational. Execution/report errors block. Small local
+    ruleset is not a comprehensive audit.
+  source:
+    job: static
+    selectors:
+    - semgrep
+    - hadolint
+- id: CTL-007
+  name: Container hardening
+  description: Reduce privileges and resource exposure
+  objective: Reduce privileges and resource exposure
+  policy_ids:
+  - SEC-007
+  risk_ids:
+  - RISK-009
+  - RISK-014
+  iso:
+  - A.8.9
+  - A.8.2
+  dora:
+  - Article 9(1)
+  iso_verification: Provisional exact ISO identifiers; manual verification against
+    licensed 2022 edition required
+  owner: devsecops-engineer
+  enforcement: blocking
+  expected_evidence:
+  - reports/container/status.json
+  - reports/container/build.json
+  - reports/container/checksums.json
+  validation: Revalidate structured producer reports, exact context and SHA256 inventory
+    where available; otherwise human review
+  implementation_status: implemented
+  review_requirements: Monthly and on material change; cadence proposed, not scheduled
+    automatically
+  mechanism: Compose read-only root, cap_drop ALL, no-new-privileges, UID 10001; runtime
+    validation
+  limitations: Runtime validation must confirm expected UID and actual health binding;
+    hardening does not prevent every escape.
+  source:
+    job: container
+    selectors:
+    - build
+    - runtime
+- id: CTL-008
+  name: Least privilege CI
+  description: Constrain token authority and credential persistence
+  objective: Constrain token authority and credential persistence
+  policy_ids:
+  - SEC-008
+  risk_ids:
+  - RISK-007
+  - RISK-008
+  iso:
+  - A.8.2
+  - A.5.3
+  dora:
+  - Article 9
+  iso_verification: Provisional exact ISO identifiers; manual verification against
+    licensed 2022 edition required
+  owner: devsecops-engineer
+  enforcement: procedural
+  expected_evidence:
+  - .github/workflows/devsecops.yml; repository settings review remains external
+  validation: Revalidate structured producer reports, exact context and SHA256 inventory
+    where available; otherwise human review
+  implementation_status: partial
+  review_requirements: Monthly and on material change; cadence proposed, not scheduled
+    automatically
+  mechanism: Job permissions and persist-credentials false in versioned workflow
+  limitations: Only notifications receive issues:write; only eligible release receives
+    packages:write and id-token:write. Branch protection is external.
+  source: null
+- id: CTL-009
+  name: Controlled image publication
+  description: Publish only the approved scanned image
+  objective: Publish only the approved scanned image
+  policy_ids:
+  - SEC-009
+  risk_ids:
+  - RISK-005
+  - RISK-006
+  iso:
+  - A.8.32
+  - A.5.21
+  dora:
+  - Article 9
+  iso_verification: Provisional exact ISO identifiers; manual verification against
+    licensed 2022 edition required
+  owner: devsecops-engineer
+  enforcement: blocking
+  expected_evidence:
+  - reports/release/status.json
+  - reports/release/publication.json
+  - reports/release/cosign-verification.json
+  - reports/release/checksums.json
+  validation: Revalidate structured producer reports, exact context and SHA256 inventory
+    where available; otherwise human review
+  implementation_status: implemented
+  review_requirements: Monthly and on material change; cadence proposed, not scheduled
+    automatically
+  mechanism: Trusted main push condition, gate dependency and exact archive/image
+    transfer
+  limitations: Release is main-only, exact repository, successful gate and PASS output.
+    Branches and PRs cannot publish.
+  source:
+    job: release
+    selectors:
+    - publish-sign-verify
+- id: CTL-010
+  name: Image signing and verification
+  description: Bind an immutable image digest to expected workflow identity
+  objective: Bind an immutable image digest to expected workflow identity
+  policy_ids:
+  - SEC-010
+  risk_ids:
+  - RISK-005
+  - RISK-006
+  iso:
+  - A.8.24
+  - A.8.32
+  dora:
+  - Article 9
+  iso_verification: Provisional exact ISO identifiers; manual verification against
+    licensed 2022 edition required
+  owner: devsecops-engineer
+  enforcement: blocking
+  expected_evidence:
+  - reports/release/status.json
+  - reports/release/publication.json
+  - reports/release/cosign-verification.json
+  - reports/release/checksums.json
+  validation: Revalidate structured producer reports, exact context and SHA256 inventory
+    where available; otherwise human review
+  implementation_status: implemented
+  review_requirements: Monthly and on material change; cadence proposed, not scheduled
+    automatically
+  mechanism: Cosign OIDC keyless signing and identity/issuer verification
+  limitations: Record digest and verification JSON. No deployment admission enforcement
+    exists yet.
+  source:
+    job: release
+    selectors:
+    - publish-sign-verify
+- id: CTL-011
+  name: Vulnerability exceptions
+  description: Keep risk proposals specific, owned and time-bounded
+  objective: Keep risk proposals specific, owned and time-bounded
+  policy_ids:
+  - SEC-011
+  risk_ids:
+  - RISK-016
+  iso:
+  - 6.1.2
+  - 6.1.3
+  - A.5.2
+  - A.8.8
+  dora:
+  - Article 6
+  - Article 8
+  iso_verification: Provisional exact ISO identifiers; manual verification against
+    licensed 2022 edition required
+  owner: risk-owner
+  enforcement: mixed
+  expected_evidence:
+  - reports/container/status.json
+  - reports/container/exceptions.json
+  - reports/container/checksums.json
+  validation: Revalidate structured producer reports, exact context and SHA256 inventory
+    where available; otherwise human review
+  implementation_status: implemented
+  review_requirements: Monthly and on material change; cadence proposed, not scheduled
+    automatically
+  mechanism: Exact scanner/package/version register matching, approval completeness,
+    expiry and fix reassessment
+  limitations: CI never approves risk. Exceptions cannot override mandatory Trivy
+    policy. Pending and expired records remain visible.
+  source:
+    job: container
+    selectors:
+    - exceptions
+- id: CTL-012
+  name: Security notifications
+  description: Create accountable remediation work items
+  objective: Create accountable remediation work items
+  policy_ids:
+  - SEC-012
+  risk_ids:
+  - RISK-002
+  - RISK-004
+  - RISK-016
+  iso:
+  - A.8.8
+  - A.5.2
+  dora:
+  - Article 6
+  - Article 9
+  iso_verification: Provisional exact ISO identifiers; manual verification against
+    licensed 2022 edition required
+  owner: security-analyst
+  enforcement: mixed
+  expected_evidence:
+  - reports/notifications/status.json
+  - reports/notifications/notifications.json
+  - reports/notifications/checksums.json
+  validation: Revalidate structured producer reports, exact context and SHA256 inventory
+    where available; otherwise human review
+  implementation_status: implemented
+  review_requirements: Monthly and on material change; cadence proposed, not scheduled
+    automatically
+  mechanism: Trusted push Issue automation, deduplication and exact-fix closure
+  limitations: No raw secret values or scanner diagnostics. API success never changes
+    gate results. Human ownership and deadlines remain required.
+  source:
+    job: notifications
+    selectors:
+    - github-issues
+- id: CTL-013
+  name: Kubernetes admission
+  description: Reject unauthorized or nonconforming deployments
+  objective: Reject unauthorized or nonconforming deployments
+  policy_ids:
+  - SEC-013
+  risk_ids:
+  - RISK-010
+  iso:
+  - A.8.9
+  - A.8.32
+  dora:
+  - Article 9
+  iso_verification: Provisional exact ISO identifiers; manual verification against
+    licensed 2022 edition required
+  owner: infrastructure-administrator
+  enforcement: planned
+  expected_evidence:
+  - Versioned configuration and human review record (execution evidence unavailable)
+  validation: Revalidate structured producer reports, exact context and SHA256 inventory
+    where available; otherwise human review
+  implementation_status: planned
+  review_requirements: Monthly and on material change; cadence proposed, not scheduled
+    automatically
+  mechanism: Planned Kyverno policy and Kubernetes security contexts
+  limitations: No manifests/controller/results found. No deployment enforcement claim.
+  source: null
+- id: CTL-014
+  name: Runtime threat detection
+  description: Detect suspicious runtime activity
+  objective: Detect suspicious runtime activity
+  policy_ids:
+  - SEC-014
+  risk_ids:
+  - RISK-011
+  iso:
+  - A.8.16
+  dora:
+  - Article 10
+  iso_verification: Provisional exact ISO identifiers; manual verification against
+    licensed 2022 edition required
+  owner: security-analyst
+  enforcement: planned
+  expected_evidence:
+  - Versioned configuration and human review record (execution evidence unavailable)
+  validation: Revalidate structured producer reports, exact context and SHA256 inventory
+    where available; otherwise human review
+  implementation_status: planned
+  review_requirements: Monthly and on material change; cadence proposed, not scheduled
+    automatically
+  mechanism: Planned Falco sensor and alert triage
+  limitations: No Falco installation, rules or alert evidence found.
+  source: null
+- id: CTL-015
+  name: Infrastructure security
+  description: Prevent insecure infrastructure configuration
+  objective: Prevent insecure infrastructure configuration
+  policy_ids:
+  - SEC-015
+  risk_ids:
+  - RISK-012
+  iso:
+  - A.8.9
+  dora:
+  - Article 9
+  iso_verification: Provisional exact ISO identifiers; manual verification against
+    licensed 2022 edition required
+  owner: infrastructure-administrator
+  enforcement: planned
+  expected_evidence:
+  - Versioned configuration and human review record (execution evidence unavailable)
+  validation: Revalidate structured producer reports, exact context and SHA256 inventory
+    where available; otherwise human review
+  implementation_status: planned
+  review_requirements: Monthly and on material change; cadence proposed, not scheduled
+    automatically
+  mechanism: Planned Terraform review and Checkov evidence
+  limitations: No Terraform/Checkov implementation found. No cloud resources created.
+  source: null
+- id: CTL-016
+  name: Evidence retention and integrity
+  description: Preserve interpretable execution evidence
+  objective: Preserve interpretable execution evidence
+  policy_ids:
+  - SEC-016
+  risk_ids:
+  - RISK-013
+  iso:
+  - '7.5'
+  - A.5.33
+  - A.5.28
+  dora:
+  - Article 6
+  iso_verification: Provisional exact ISO identifiers; manual verification against
+    licensed 2022 edition required
+  owner: compliance-officer
+  enforcement: mixed
+  expected_evidence:
+  - reports/gate/status.json
+  - reports/gate/presentation.json
+  - reports/gate/checksums.json
+  validation: Revalidate structured producer reports, exact context and SHA256 inventory
+    where available; otherwise human review
+  implementation_status: partial
+  review_requirements: Monthly and on material change; cadence proposed, not scheduled
+    automatically
+  mechanism: Per-job SHA256 inventories, run/commit/image binding and always-uploaded
+    artifacts
+  limitations: GitHub retention is 30 days, image archive 1 day. No external archive,
+    authenticated timestamps or immutable record store.
+  source:
+    job: gate
+    selectors:
+    - application-tests
+    - secret-scanning
+    - static-analysis
+    - container-security
+- id: CTL-017
+  name: Continuous compliance reporting
+  description: Relate observed controls to risks and selected references
+  objective: Relate observed controls to risks and selected references
+  policy_ids:
+  - SEC-017
+  risk_ids:
+  - RISK-013
+  - RISK-016
+  iso:
+  - '9.1'
+  - A.8.16
+  dora:
+  - Article 6
+  - Article 13
+  iso_verification: Provisional exact ISO identifiers; manual verification against
+    licensed 2022 edition required
+  owner: compliance-officer
+  enforcement: procedural
+  expected_evidence:
+  - reports/compliance/compliance-report.json
+  - reports/governance/validation.json
+  validation: Revalidate structured producer reports, exact context and SHA256 inventory
+    where available; otherwise human review
+  implementation_status: partial
+  review_requirements: Monthly and on material change; cadence proposed, not scheduled
+    automatically
+  mechanism: Catalog validation and read-only post-gate report aggregation
+  limitations: Per-run report implemented here; historical Grafana data source, dashboard
+    and scheduled reassessment are absent.
+  source: null
+- id: CTL-018
+  name: Incident response
+  description: Coordinate containment, recovery and learning
+  objective: Coordinate containment, recovery and learning
+  policy_ids:
+  - SEC-018
+  risk_ids:
+  - RISK-001
+  - RISK-005
+  - RISK-011
+  - RISK-013
+  - RISK-014
+  iso:
+  - A.5.24
+  - A.5.25
+  - A.5.26
+  - A.5.27
+  - A.5.28
+  dora:
+  - Article 10
+  - Article 11
+  - Article 17
+  - Article 18
+  - Article 19
+  iso_verification: Provisional exact ISO identifiers; manual verification against
+    licensed 2022 edition required
+  owner: incident-response-coordinator
+  enforcement: procedural
+  expected_evidence:
+  - docs/incident-response.md; response exercise/case records absent
+  validation: Revalidate structured producer reports, exact context and SHA256 inventory
+    where available; otherwise human review
+  implementation_status: documented
+  review_requirements: Monthly and on material change; cadence proposed, not scheduled
+    automatically
+  mechanism: Documented tabletop runbooks and modeled escalation
+  limitations: No operational response team, response exercise or regulatory reporting
+    integration is verified.
+  source: null
+- id: CTL-019
+  name: Application acceptance tests
+  description: Check validation and deterministic API behavior
+  objective: Check validation and deterministic API behavior
+  policy_ids:
+  - SEC-006
+  risk_ids:
+  - RISK-002
+  - RISK-014
+  iso:
+  - A.8.29
+  - A.8.25
+  dora:
+  - Article 25(1)
+  iso_verification: Provisional exact ISO identifiers; manual verification against
+    licensed 2022 edition required
+  owner: developer
+  enforcement: blocking
+  expected_evidence:
+  - reports/application/status.json
+  - reports/application/junit.xml
+  - reports/application/checksums.json
+  validation: Revalidate structured producer reports, exact context and SHA256 inventory
+    where available; otherwise human review
+  implementation_status: implemented
+  review_requirements: Monthly and on material change; cadence proposed, not scheduled
+    automatically
+  mechanism: Pytest API/policy tests and pip check with JUnit
+  limitations: Tests are bounded; no availability SLA, resilience or penetration test
+    program.
+  source:
+    job: application
+    selectors:
+    - dependencies
+    - tests
+- id: CTL-020
+  name: Central security gate
+  description: Reject incomplete mandatory evidence or blocking findings
+  objective: Reject incomplete mandatory evidence or blocking findings
+  policy_ids:
+  - SEC-002
+  risk_ids:
+  - RISK-004
+  - RISK-006
+  - RISK-013
+  iso:
+  - A.8.29
+  - A.8.32
+  dora:
+  - Article 9
+  iso_verification: Provisional exact ISO identifiers; manual verification against
+    licensed 2022 edition required
+  owner: devsecops-engineer
+  enforcement: blocking
+  expected_evidence:
+  - reports/gate/status.json
+  - reports/gate/presentation.json
+  - reports/gate/checksums.json
+  validation: Revalidate structured producer reports, exact context and SHA256 inventory
+    where available; otherwise human review
+  implementation_status: implemented
+  review_requirements: Monthly and on material change; cadence proposed, not scheduled
+    automatically
+  mechanism: Independent checksum/context/report revalidation of actual producer results
+  limitations: Policy remains authoritative. Compliance reporting has no release-authorizing
+    output.
+  source:
+    job: gate
+    selectors:
+    - application-tests
+    - secret-scanning
+    - static-analysis
+    - container-security
+- id: CTL-021
+  name: External evidence archive
+  description: Retain evidence beyond runner/artifact lifetimes
+  objective: Retain evidence beyond runner/artifact lifetimes
+  policy_ids:
+  - SEC-016
+  risk_ids:
+  - RISK-013
+  iso:
+  - A.5.33
+  - A.5.28
+  dora:
+  - Article 6
+  iso_verification: Provisional exact ISO identifiers; manual verification against
+    licensed 2022 edition required
+  owner: compliance-officer
+  enforcement: planned
+  expected_evidence:
+  - Versioned configuration and human review record (execution evidence unavailable)
+  validation: Revalidate structured producer reports, exact context and SHA256 inventory
+    where available; otherwise human review
+  implementation_status: planned
+  review_requirements: Monthly and on material change; cadence proposed, not scheduled
+    automatically
+  mechanism: Planned authenticated S3-compatible archive and verified retrieval
+  limitations: No endpoint, credential model, archive implementation or retention
+    configuration exists locally.
+  source: null
+- id: CTL-022
+  name: Risk governance
+  description: Connect assets, risks, treatment and human responsibility
+  objective: Connect assets, risks, treatment and human responsibility
+  policy_ids:
+  - SEC-011
+  risk_ids:
+  - RISK-007
+  - RISK-016
+  iso:
+  - '5.3'
+  - 6.1.2
+  - 6.1.3
+  - '8.2'
+  - '8.3'
+  dora:
+  - Article 5
+  - Article 6
+  - Article 8
+  iso_verification: Provisional exact ISO identifiers; manual verification against
+    licensed 2022 edition required
+  owner: risk-owner
+  enforcement: procedural
+  expected_evidence:
+  - security/risk-register.yml
+  - docs/responsibilities.md
+  - reports/governance/validation.json
+  validation: Revalidate structured producer reports, exact context and SHA256 inventory
+    where available; otherwise human review
+  implementation_status: documented
+  review_requirements: Monthly and on material change; cadence proposed, not scheduled
+    automatically
+  mechanism: Versioned policy catalog, risk register and validation
+  limitations: Educational modeled roles and scores; no appointed management body,
+    authenticated approval or accepted residual risk.
+  source: null

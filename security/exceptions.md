@@ -70,7 +70,9 @@ Original vulnerability reports are unchanged and retained separately.
 
 The existing always-uploaded `evidence-container-<attempt>` artifact includes
 this JSON and its checksum, even after mandatory failures. GitHub's summary
-shows scope, owner, approval, expiry, match count, state and fix review. The gate
+shows scope, owner, approval, expiry, match count, state and fix review once in
+the container job's explicit finalizer. Collection and unit tests do not write
+ambient GitHub summary files. The gate
 recomputes the assessment from the current register and downloaded evidence;
 missing, changed or stale exception evidence fails. Assessment-date changes
 across UTC midnight/expiry can require a fresh run. Use **Re-run all jobs** to

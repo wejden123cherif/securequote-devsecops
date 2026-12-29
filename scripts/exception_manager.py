@@ -7,8 +7,6 @@ import argparse
 from collections import Counter
 from datetime import date, datetime, timezone
 import hashlib
-import html
-import os
 from pathlib import Path
 import re
 from typing import Any
@@ -178,7 +176,8 @@ def evaluate_exceptions(folder: Path, metadata: dict, *, register: Path | None =
     except Exception as error:
         result["errors"].append(str(error) if isinstance(error, ReportError) else type(error).__name__)
     for scanner in ("trivy", "grype"):
-        entry = {"status": "ERROR", "sha256": None, "finding_count": None}
+        entry = {"status": "ERROR", "execution_status": "ERROR", "policy_decision": "ERROR",
+                 "sha256": None, "finding_count": None}
         try:
             path = folder / f"{scanner}.json"
             entry["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
@@ -187,9 +186,11 @@ def evaluate_exceptions(folder: Path, metadata: dict, *, register: Path | None =
             if code is None:
                 code = metadata.get("controls", {}).get(scanner, {}).get("exit_code")
             entry["exit_code"] = code
-            findings = normalized_findings(scanner, load_json(path), code, image_id)
+            raw = load_json(path)
+            findings = normalized_findings(scanner, raw, code, image_id)
+            policy = trivy_policy(raw, code, image_id) if scanner == "trivy" else grype_policy(raw, code)
             result["findings"].extend(findings)
-            entry.update(status="PASS", finding_count=len(findings))
+            entry.update(status="PASS", execution_status="PASS", policy_decision=policy["status"], finding_count=len(findings))
         except Exception as error:
             entry["error"] = str(error) if isinstance(error, ReportError) else type(error).__name__
         result["inputs"][scanner] = entry
@@ -239,39 +240,14 @@ def control_result(report: dict) -> dict:
 
 
 def exception_summary(report: dict) -> str:
-    def cell(value: Any) -> str:
-        return html.escape(str(value)).replace("|", "&#124;").replace("\n", " ").replace("\r", " ")
-    lines = ["### Vulnerability exception assessment", "",
-             f"Status: **{report['status']}**; UTC date: `{report['evaluated_on']}`; image: `{report['image_id']}`", "",
-             "Exceptions annotate evidence only. Trivy blocking is unchanged; Grype findings remain informational.", "",
-             "| Exception | Scope | Owner | Approval | Expires (UTC) | Matches | State | Fix review |",
-             "| --- | --- | --- | --- | --- | --- | --- | --- |"]
-    for row in report["exceptions"]:
-        record = row.get("record", {})
-        scope = " / ".join(str(record.get(key, "?")) for key in ("scanner", "vulnerability_id", "package", "installed_version"))
-        values = [row["id"], scope, record.get("owner", "?"), record.get("approval_status", "?"),
-                  record.get("expires_on", "?"), row["match_count"], row["state"], row["remediation_review_required"]]
-        lines.append("| " + " | ".join(cell(value) for value in values) + " |")
-    if not report["exceptions"]:
-        lines.append("\nNo exception records evaluated.\n")
-    for row in report["exceptions"]:
-        if row["errors"]:
-            lines.append("\nRecord validation (" + cell(row["id"]) + "): " + cell("; ".join(row["errors"])) + "\n")
-    for scanner, entry in report["inputs"].items():
-        lines.append(f"\n{scanner}: **{entry['status']}**, findings: {entry['finding_count']}; " + cell(entry.get("error", "")))
-    for error in report["errors"]:
-        lines.append("\nEvaluation error: " + cell(error))
-    lines.extend(["", "Full scopes, justifications, controls, input hashes and matches: `exceptions.json`.", ""])
-    return "\n".join(lines)
+    from scripts.reporting import render_exceptions
+    return render_exceptions(report)
 
 
 def collect_exception_evidence(folder: Path, metadata: dict, *, register: Path | None = None,
                                today: date | None = None) -> dict:
     report = evaluate_exceptions(folder, metadata, register=register, today=today)
     write_json(folder / "exceptions.json", report)
-    if os.getenv("GITHUB_STEP_SUMMARY"):
-        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
-            stream.write(exception_summary(report))
     return control_result(report)
 
 

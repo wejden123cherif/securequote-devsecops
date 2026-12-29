@@ -107,12 +107,16 @@ def publish(evidence: Evidence) -> dict:
     reference = REGISTRY + "@" + matches[0]
     manifest = json.loads(capture(["docker", "buildx", "imagetools", "inspect", reference, "--raw"]))
     require(manifest.get("config", {}).get("digest") == expected_id, "Published image config differs from scanned image")
-    write_json(evidence.folder / "publication.json", {
+    progress = {
         "context": context(), "image_id": expected_id, "tag": tag, "digest_reference": reference,
-        "state": "PUSHED_NOT_YET_VERIFIED",
-    })
+        "state": "PUSHED_NOT_YET_VERIFIED", "identity": IDENTITY, "issuer": ISSUER,
+        "publication_status": "PASS", "signing_status": "ERROR", "verification_status": "SKIPPED",
+    }
+    write_json(evidence.folder / "publication.json", progress)
     # GitHub's OIDC provider is discovered by Cosign; no signing key is stored.
     capture(["cosign", "sign", "--yes", reference], timeout=300)
+    progress.update(signing_status="PASS", verification_status="ERROR")
+    write_json(evidence.folder / "publication.json", progress)
     verification = capture(["cosign", "verify", "--certificate-identity", IDENTITY,
                             "--certificate-oidc-issuer", ISSUER, "--output", "json", reference], timeout=180)
     parsed = json.loads(verification)
@@ -120,7 +124,8 @@ def publish(evidence: Evidence) -> dict:
     write_json(evidence.folder / "cosign-verification.json", parsed)
     approved = {"context": context(), "image_id": expected_id, "tag": tag,
                 "digest_reference": reference, "identity": IDENTITY, "issuer": ISSUER,
-                "state": "SIGNED_AND_VERIFIED"}
+                "state": "SIGNED_AND_VERIFIED", "publication_status": "PASS",
+                "signing_status": "PASS", "verification_status": "PASS"}
     write_json(evidence.folder / "publication.json", approved)
     return {"status": "PASS", **approved}
 

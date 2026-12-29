@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 from typing import Any, Callable
 
-from scripts.security_policy import ReportError, load_json
+from scripts.security_policy import ReportError, load_json, require
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -23,20 +23,31 @@ def capture(command: list[str], *, input_text: str | None = None, timeout: int =
     return result.stdout.strip()
 
 
-def execute(command: list[str], output: Path | None = None, timeout: int = 900) -> int:
+def execute(command: list[str], output: Path | None = None, timeout: int = 900,
+            *, env: dict[str, str] | None = None) -> int:
     """Do not expose scanner stderr/source fragments or secret scan output."""
     try:
         if output:
             output.parent.mkdir(parents=True, exist_ok=True)
             with output.open("wb") as stream:
                 return subprocess.run(command, stdout=stream, stderr=subprocess.DEVNULL,
-                                      timeout=timeout, check=False).returncode
+                                      timeout=timeout, check=False, env=env).returncode
         return subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                              timeout=timeout, check=False).returncode
+                              timeout=timeout, check=False, env=env).returncode
     except subprocess.TimeoutExpired:
         return 124
     except OSError:
         return 127
+
+
+def test_environment(environment: dict[str, str]) -> dict[str, str]:
+    """Do not give the Pytest child CI command files or service credentials."""
+    prefixes = ("GITHUB_", "GH_", "GHCR_", "ACTIONS_", "INPUT_", "AWS_", "AZURE_", "GOOGLE_", "DOCKER_")
+    sensitive = ("TOKEN", "SECRET", "PASSWORD", "CREDENTIAL")
+    return {key: value for key, value in environment.items()
+            if not key.upper().startswith(prefixes)
+            and not any(word in key.upper() for word in sensitive)
+            and key.upper() not in {"SSH_AUTH_SOCK", "KUBECONFIG"}}
 
 
 def context() -> dict[str, str]:
@@ -90,9 +101,9 @@ def verify_checksums(folder: Path) -> None:
 
 
 class Evidence:
-    def __init__(self, job: str):
+    def __init__(self, job: str, *, folder: Path | None = None):
         self.job = job
-        self.folder = ROOT / "reports" / job
+        self.folder = folder if folder is not None else ROOT / "reports" / job
         self.folder.mkdir(parents=True, exist_ok=True)
         self.data: dict[str, Any] = {
             "schema_version": 1, "job": job, "context": context(), "controls": {},
@@ -125,52 +136,41 @@ class Evidence:
         write_json(self.folder / "status.json", self.data)
         checksum_files(self.folder)
         output("decision", self.data["decision"])
-        summary(self.data)
         return 0 if good else 1
 
 
-def summary(data: dict[str, Any]) -> None:
-    rows = {}
-    for name, result in data["controls"].items():
-        rows[name] = result
-        for child, child_result in result.get("evaluated", {}).items():
-            rows[f"{name}/{child}"] = child_result
-    lines = [f"### {data['job']}", "", f"Commit: `{data['context']['commit']}`; run: `{data['context']['run_id']}`", "",
-             "| Control | Status | Counts / details |", "| --- | --- | --- |"]
-    for name, result in rows.items():
-        details = {key: value for key, value in result.items() if key not in {"status", "evaluated", "counts"}}
-        lines.append(f"| {name} | {result['status']} | {json.dumps(details, sort_keys=True)} |")
-    counts = {name: row["counts"] for name, row in rows.items() if "counts" in row}
-    if counts:
-        severities = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "NEGLIGIBLE", "UNKNOWN")
-        lines.extend(["", "| Vulnerability report | " + " | ".join(severities) + " |",
-                      "| --- | " + " | ".join("---" for _ in severities) + " |"])
-        for name, values in counts.items():
-            lines.append("| " + name + " | " + " | ".join(str(values.get(key, "n/a")) for key in severities) + " |")
-    tools = data["tools"]
-    versions = {name: spec["version"] for name, spec in tools["binaries"].items()}
-    versions["semgrep"] = tools["semgrep"]["version"]
-    if "process_exit_codes" in data:
-        lines.extend(["", "Process exit codes: `" + json.dumps(data["process_exit_codes"], sort_keys=True) + "`"])
-    label = "Final security decision" if data["job"] == "gate" else "Job decision"
-    lines.extend(["", "Pinned tool versions (execution status above): `" + json.dumps(versions, sort_keys=True) + "`",
-                  "", f"{label}: **{data.get('decision', 'ERROR')}**", ""])
-    if os.getenv("GITHUB_STEP_SUMMARY"):
-        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
-            stream.write("\n".join(lines))
-
-
-def finalize(job: str) -> None:
-    """Always produce an explicit error record if setup failed before checks ran."""
-    evidence = Evidence(job)
+def finalize(job: str, *, folder: Path | None = None, summary_path: Path | None = None,
+             inputs: Path = Path("gate-input")) -> int:
+    """The only summary writer: explicit destinations; idempotent per job step."""
+    from scripts.reporting import collect_presentation, render_summary
+    evidence = Evidence(job, folder=folder)
     path = evidence.folder / "status.json"
     if path.exists():
-        evidence.data = load_json(path)
-        checksum_files(evidence.folder)
+        try:
+            data = load_json(path)
+            require(data.get("job") == job and data.get("schema_version") == 1
+                    and isinstance(data.get("controls"), dict) and data.get("decision") in {"PASS", "FAIL"},
+                    "Invalid job evidence")
+            if summary_path is not None:
+                require(data.get("context") == context(), "Summary context mismatch")
+            evidence.data = data
+        except Exception:
+            # Preserve malformed source bytes for investigation, never repair
+            # them into apparently successful security evidence.
+            evidence.data.update(decision="ERROR", controls={"source-evidence": {"status": "ERROR"}})
     else:
         evidence.finish()
+    presentation = collect_presentation(evidence.data, evidence.folder, inputs=inputs)
+    write_json(evidence.folder / "presentation.json", presentation)
+    text = render_summary(presentation)
+    (evidence.folder / "summary.md").write_text(text, encoding="utf-8")
+    checksum_files(evidence.folder)
+    if summary_path is not None:
+        summary_path.write_text(text, encoding="utf-8")
+    return 1 if presentation["reporting_status"] == "ERROR" else 0
 
 
 if __name__ == "__main__":
     import sys
-    finalize(sys.argv[1])
+    destination = os.getenv("GITHUB_STEP_SUMMARY")
+    sys.exit(finalize(sys.argv[1], summary_path=Path(destination) if destination else None))

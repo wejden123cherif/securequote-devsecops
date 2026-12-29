@@ -10,7 +10,7 @@ import tempfile
 import urllib.request
 import xml.etree.ElementTree as ET
 
-from scripts.evidence import ROOT, Evidence, capture, execute, output, write_json
+from scripts.evidence import ROOT, Evidence, capture, execute, output, test_environment, write_json
 from scripts.security_policy import (
     ReportError, gitleaks_policy, grype_policy, load_json, require,
     sbom_policy, static_policy, trivy_policy,
@@ -20,15 +20,20 @@ from scripts.security_policy import (
 def application(evidence: Evidence) -> None:
     def tests() -> dict:
         pip_code = execute([sys.executable, "-m", "pip", "check"])
-        code = execute([sys.executable, "-m", "pytest", "tests", "-q",
-                        f"--junitxml={evidence.folder / 'junit.xml'}"])
+        temporary = ROOT / ".ci-tools"
+        temporary.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="pytest-", dir=temporary) as work:
+            code = execute([sys.executable, "-m", "pytest", "tests", "-q", f"--basetemp={work}/cases",
+                            f"--junitxml={evidence.folder / 'junit.xml'}"],
+                           env=test_environment(dict(os.environ)))
         evidence.exit_code("pip-check", pip_code)
         evidence.exit_code("pytest", code)
         root = ET.parse(evidence.folder / "junit.xml").getroot()
-        count = sum(int(suite.get("tests", "0")) for suite in root.iter("testsuite"))
-        require(count > 0, "JUnit report has no executed tests")
+        from scripts.reporting import junit_counts
+        counts = junit_counts(root)
         return {"status": "PASS" if code == pip_code == 0 else ("FAIL" if code == 1 else "ERROR"),
-                "test_count": count, "pytest_exit": code, "pip_check_exit": pip_code}
+                "test_count": counts["total"], **counts, "pytest_exit": code, "pip_check_exit": pip_code,
+                "report": "junit.xml"}
     evidence.control("tests", tests)
 
 

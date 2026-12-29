@@ -384,14 +384,15 @@ def synchronize(snapshot: dict, api: GitHub, record: Callable[[dict], None]) -> 
                 payload.update(state="open")
                 if (issue.get("state") == "open" and issue.get("body") == payload["body"]
                         and set(payload["labels"]) == {label["name"] for label in issue.get("labels", [])}):
-                    record({"action": "unchanged", "finding_key": key, "issue_number": issue["number"]})
+                    record({"action": "unchanged", "finding_key": key, "issue_number": issue["number"],
+                            **action_scope(item)})
                     continue
                 api.request("PATCH", f"issues/{int(issue['number'])}", payload)
                 number, action = issue["number"], "updated" if issue.get("state") == "open" else "reopened"
             else:
                 number = api.request("POST", "issues", payload)["number"]
                 action = "created"
-            record({"action": action, "finding_key": key, "issue_number": number})
+            record({"action": action, "finding_key": key, "issue_number": number, **action_scope(item)})
 
     for key, (issue, item) in by_key.items():
         if issue.get("state") == "open" and remediation_matches(item, snapshot):
@@ -400,7 +401,13 @@ def synchronize(snapshot: dict, api: GitHub, record: Callable[[dict], None]) -> 
             payload["labels"] = sorted(set(payload["labels"]) | {label["name"] for label in issue.get("labels", [])})
             payload.update(state="closed", state_reason="completed")
             api.request("PATCH", f"issues/{int(issue['number'])}", payload)
-            record({"action": "closed-verified-remediation", "finding_key": key, "issue_number": issue["number"]})
+            record({"action": "closed-verified-remediation", "finding_key": key, "issue_number": issue["number"],
+                    **action_scope(item)})
+
+
+def action_scope(item: dict) -> dict:
+    scope = item["scope"]
+    return {"control_id": scope["control"], "vulnerability_id": scope.get("vulnerability_id"), "package": scope.get("package")}
 
 
 def main() -> int:
@@ -425,19 +432,6 @@ def main() -> int:
 
     evidence.control("github-issues", notify)
     write_json(path, result)
-    lines = ["### Security issue notifications", "", "Notification processing does not change the mandatory gate.", ""]
-    for action in result["actions"]:
-        number = action.get("issue_number")
-        link = f"[Issue #{int(number)}](https://github.com/{REPOSITORY}/issues/{int(number)})" if number else "No issue write"
-        lines.append(f"- {action['action']}: {link}.")
-    if not result["actions"]:
-        lines.append("No issue mutations recorded. See notification status and evidence errors.")
-    lines.append("")
-    text = "\n".join(lines)
-    (evidence.folder / "summary.md").write_text(text, encoding="utf-8")
-    if os.getenv("GITHUB_STEP_SUMMARY"):
-        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
-            stream.write(text)
     return evidence.finish()
 
 

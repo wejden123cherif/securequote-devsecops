@@ -1,120 +1,114 @@
-# SecureQuote governance and compliance objectives
+# Selected ISO 27001 / DORA technical alignment
 
-This assessment demonstrates **technical alignment with selected requirements**.
-It does not establish ISO/IEC 27001 certification or full DORA compliance.
-Organisational scope, risk criteria, accountable decisions and independent
-assurance remain necessary. Regulatory applicability needs a separate assessment.
+This is an educational proof of concept, not an ISO-certified organization or
+a fully DORA-compliant financial entity. The catalog links technical mechanisms,
+modeled risks and evidence to selected requirements; it is not an assurance
+opinion, legal applicability assessment or complete ISMS. No management approval
+or accepted residual risk is invented. See [governance](governance.md),
+[policies](security-policy.md), [risk methodology](risk-management.md),
+[responsibilities](responsibilities.md) and the [scoped applicability extract](statement-of-applicability.md).
 
-## Exception governance objectives
+## Authoritative references and verification boundary
 
-The register makes each proposed acceptance specific, owned, justified,
-reviewable and time-bounded. CI checks its relationship to actual scanner
-evidence; it never approves risk automatically.
+Checked on 2026-12-29: [ISO 27001 edition and overview](https://www.iso.org/standard/27001)
+and [ISO 27005 risk-management guidance overview](https://www.iso.org/standard/80585.html).
+The second link is **27005**, not the 27001 control catalog. Public ISO pages
+confirm editions and general purpose but do not expose all normative clauses or
+Annex A text. Exact ISO identifiers/objective correspondence in this catalog is
+therefore **provisional: manual verification against the licensed 2022 edition
+is required**. No protected ISO text is reproduced. Public OBP access was not
+readable with the available browser tool.
 
-| Selected requirement | Objective and project support | Limitation |
-| --- | --- | --- |
-| ISO/IEC 27001:2022 Clause 6.1.2 — Information security risk assessment | Exact scope, justification, owner and scan-linked records support consistent identification and review. | Scanner severity does not assess business impact, likelihood or residual risk; organisational assessment criteria are still required. |
-| ISO/IEC 27001:2022 Clause 6.1.3 — Information security risk treatment | Compensating controls, remediation plans, approval metadata, expiry and fix review document proposed treatment. | Text fields do not prove authorised risk-owner acceptance, control effectiveness or completion of a Statement of Applicability. |
-| Annex A 8.8 — Management of technical vulnerabilities | Scanner evidence, exact matching and reported-fix reassessment support follow-up. | Coverage depends on databases; remediation remains human work. |
-| Annex A 5.2 — Information security roles and responsibilities | An owner is required; approved records require an assigned owner and identified approver/reference. | CI cannot establish formal appointments, authority, competence or separation of duties. |
-| DORA Article 6 — ICT risk management framework | Versioned records and repeated evaluations support documented risk handling. | This repository is not an enterprise risk framework or independent control function. |
-| DORA Article 8 — Identification | Image-bound inventory and package/version-scoped records support component and vulnerability identification. | Enterprise assets, business functions and their dependencies are outside this inventory. |
-| DORA Article 9 — Protection and prevention | Hardening, release gates and recorded treatment actions support preventive decisions. | A pipeline does not establish operational resilience or comprehensive organisational protection and patch management. |
+The [official DORA regulation](https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:32022R2554)
+was accessible as a PDF. Relevant verified locations include Articles 5/6,
+8(1)/8(6), 9(1), 10/11, 13, 17-19, 24 and 25(1). Article-only references below
+are deliberately broad where a more precise paragraph was not established.
+For a real entity, assess current consolidated law, applicable technical
+standards, proportionality and organizational scope separately.
 
-References checked on 2026-12-28:
-[ISO edition information](https://www.iso.org/standard/27001),
-[ISACA Germany implementation guidance](https://isaca.de/images/Publikationen/Leitfaden/ISACA_Implementation_guide_ISOIEC_27001_2022_Englisch_final.pdf)
-(risk management and Annex A cross-reference), and
-[official DORA text](https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:32022R2554)
-(Articles 6, 8 and 9). These are project-level mappings, not an assurance opinion
-or reproduction of the standards. Formal assessments require the licensed ISO
-standard and current applicable regulatory text.
+## How governance records support the selected objectives
 
-## How the record supports governance
+Risk scenarios, justified likelihood/impact estimates and owners support ISO
+6.1.2 assessment; proposed treatment, controls and explicit human decisions
+support 6.1.3. Periodic reassessment/treatment is modeled for 8.2/8.3, not proven
+operational. Ownership/role separation addresses 5.3, A.5.2/A.5.3. Vulnerability
+detection, remediation and fix reassessment support A.8.8. Documented evidence
+and review address 7.5/9.1 and selected records/logging objectives. These are
+project interpretations pending exact ISO-reference review.
 
-- **Ownership:** identifies follow-up responsibility; UNASSIGNED candidates cannot be active approvals.
-- **Justification:** records proposed acceptance and applicability questions for a human assessment.
-- **Approval:** pending/rejected decisions remain explicit. Approved records need actor, date and review reference; CI checks completeness, not actual authority.
-- **Expiration:** removes active classification at a defined UTC boundary. Renewal requires human review rather than automatic date extension.
-- **Remediation planning:** retains correction/reassessment actions and flags reported fixes or changed package scopes.
-- **Automated evidence:** retains exact matches, states, errors, input/register hashes and commit/run/image context.
+Exception ownership assigns follow-up; justification records the reason for a
+proposal; approval metadata records a human decision without authenticating
+authority; expiry prevents indefinite active classification; remediation plans
+and newly available fixes drive reassessment. Automated hashes/context/matches
+connect the proposal to evidence. The two Perl candidates remain unassigned and
+pending. No current fix availability is inferred from historical advisory text.
+The general risk register and finding-specific exception register serve different
+purposes and are linked by IDs.
 
-An active exception is a governance annotation only. **Exceptions cannot
-override mandatory Trivy blocking rules:** every CRITICAL finding with a
-reported fix still blocks. **Grype findings remain informational.** Missing
-reports and scanner execution errors still fail mandatory evidence checks.
-Invalid exception configuration or incomplete evaluation also fails; pending,
-expired, unmatched and review-required records remain visible informational
-governance findings, never automatic release waivers.
+**Exceptions cannot override mandatory Trivy blocking rules. Grype vulnerability
+findings remain informational.** Scanner execution/report errors and mandatory
+SBOM failures still block. Issue automation supports accountable remediation
+tracking, not risk approval or regulatory incident reporting. It omits secret
+values and closes only specifically verified remediations. DORA relationships
+are supporting technical evidence for governance/risk, identification,
+prevention, testing and follow-up; no enterprise control effectiveness is claimed.
 
-## Initial control and evidence mapping
+## Catalog-derived correspondence matrix
 
-Implemented means repository functionality, not independently audited operating
-effectiveness. The project owner reports hosted success through Phase 4A.
-Phase 4B hosted execution must be verified after a reviewed push; local tests
-cannot prove token/API permissions or an actual issue notification.
+Source: `security/controls.yml`; regenerate with `python -m scripts.governance_docs`.
+Implementation status describes repository mechanisms, separately from observed
+execution. The static matrix records no new hosted verification; per-run
+`compliance-report.json` supplies actual selected evidence and explicit states.
+Local tests are recorded separately in [local validation](../security/local-validation.md).
 
-| Control | Status | Selected alignment | Generated evidence | Boundary |
-| --- | --- | --- | --- | --- |
-| Pytest and runtime validation | Implemented | A.8.29; DORA 9 | JUnit XML; health/UID/hardening results in container status JSON | Limited tests, not a resilience or penetration programme. |
-| Gitleaks source/history scans | Implemented | A.5.17, A.8.28; DORA 9 | Redacted JSON, counts, exit codes and gate result | Does not rotate credentials or detect every secret. |
-| Semgrep and Hadolint | Implemented; findings informational | A.8.28; DORA 9 | Sanitized JSON findings and execution status | Small SAST baseline; execution errors still block. |
-| Trivy vulnerability policy | Implemented; mandatory | A.8.8; DORA 8, 9 | Complete JSON, fix/severity counts and independent gate evaluation | Threshold is not complete risk treatment; no exception waiver. |
-| Syft inventory and Grype analysis | Implemented; Grype findings informational | A.5.9, A.8.8; DORA 8 | Validated CycloneDX and Grype JSON tied to the image | Image inventory is a subset of enterprise assets. |
-| Exception lifecycle | Implemented in Phase 4A; candidate approvals pending | Clauses 6.1.2, 6.1.3; A.5.2, A.8.8; DORA 6, 8, 9 | Versioned register, exceptions JSON, lifecycle summary and gate verification | No automatic/authenticated acceptance; two Perl candidates remain unassigned. |
-| Security issue notification and specific remediation tracking | Implemented in Phase 4B; hosted validation pending | Clauses 6.1.2, 6.1.3; A.5.2, A.8.8; DORA 6, 8, 9 | Finding/branch-correlated issues, commit/run/artifact references, notification JSON, summary, checksums and exact-fix verification | Restricted trusted pushes; no automatic owner assignment, SLA enforcement, risk approval or regulatory incident reporting. |
-| Evidence integrity and centralized gate | Implemented | A.8.15, A.5.33; DORA 6 | Per-file checksums, context-bound artifacts, explicit statuses and gate evidence | Checksums are not immutable audit records; normal retention is 30 days. |
-| Exact image transfer and keyless verification | Implemented | A.5.21, A.8.32; DORA 9 | Archive checksum, image/config IDs, registry digest, Cosign verification JSON | Does not assess every supplier or enforce deployment verification. |
-| Workflow least privilege and restricted publication | Implemented | A.5.15, A.8.3; DORA 9 | Versioned permissions/conditions and job outcomes | Does not configure branch protection or approval identity enforcement. |
+<!-- governance-catalog:start -->
 
-## Notification governance objectives
+| ID / objective | Risks / policies | Mechanism | ISO (provisional exact references) | DORA | Correspondence | Enforcement | Role | Evidence | Verification | Implementation | Latest observed | Gaps |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| CTL-001: Reject source/history secret detections | RISK-001, SEC-001 | Gitleaks redacted source and Git-history scans | A.8.28 | Article 9&#40;1&#41; | Reject source/history secret detections; supporting technical evidence only | blocking | devsecops-engineer | reports/secrets/status.json; reports/secrets/gitleaks-git.json; reports/secrets/gitleaks-dir.json; reports/secrets/checksums.json | Revalidate structured producer reports, exact context and SHA256 inventory where available; otherwise human review | implemented | NOT&#95;RUN: no current hosted execution verified in this change | Gitleaks findings block. Execution or report errors block; never expose secret values. |
+| CTL-002: Prevent delivery with known fixable critical findings | RISK-002, RISK-003, RISK-004, SEC-002 | Trivy JSON re-evaluated by centralized gate | A.8.8 | Article 9&#40;1&#41;, Article 25&#40;1&#41; | Prevent delivery with known fixable critical findings; supporting technical evidence only | blocking | security-analyst | reports/container/status.json; reports/container/build.json; reports/container/trivy.json; reports/container/checksums.json | Revalidate structured producer reports, exact context and SHA256 inventory where available; otherwise human review | implemented | NOT&#95;RUN: no current hosted execution verified in this change | Every CRITICAL Trivy finding with a reported fix blocks, regardless of exception state. |
+| CTL-003: Retain unfixed vulnerabilities for human assessment | RISK-003, RISK-004, SEC-003 | Complete Trivy report and fixable/unfixed critical counts | A.8.8, 6.1.2, 6.1.3 | Article 6, Article 8 | Retain unfixed vulnerabilities for human assessment; supporting technical evidence only | informational | risk-owner | reports/container/status.json; reports/container/build.json; reports/container/trivy.json; reports/container/checksums.json | Revalidate structured producer reports, exact context and SHA256 inventory where available; otherwise human review | implemented | NOT&#95;RUN: no current hosted execution verified in this change | Unfixed findings remain visible; this control shares Trivy evidence and does not count unique vulnerabilities twice. |
+| CTL-004: Maintain an image-linked component inventory | RISK-006, RISK-015, SEC-004 | Syft CycloneDX with offline schema and inventory validation | A.5.9 | Article 8&#40;1&#41;, Article 8&#40;6&#41; | Maintain an image-linked component inventory; supporting technical evidence only | blocking | devsecops-engineer | reports/container/status.json; reports/container/build.json; reports/container/sbom.cdx.json; reports/container/checksums.json | Revalidate structured producer reports, exact context and SHA256 inventory where available; otherwise human review | implemented | NOT&#95;RUN: no current hosted execution verified in this change | Missing, malformed or image-mismatched SBOM blocks the gate. |
+| CTL-005: Provide independent SBOM vulnerability visibility | RISK-003, RISK-015, SEC-005 | Grype analyzes the existing CycloneDX inventory | A.8.8 | Article 8, Article 25&#40;1&#41; | Provide independent SBOM vulnerability visibility; supporting technical evidence only | informational | security-analyst | reports/container/status.json; reports/container/build.json; reports/container/grype.json; reports/container/checksums.json | Revalidate structured producer reports, exact context and SHA256 inventory where available; otherwise human review | implemented | NOT&#95;RUN: no current hosted execution verified in this change | Findings remain INFORMATIONAL; scanner execution/report errors remain mandatory failures. |
+| CTL-006: Identify coding and Dockerfile problems | RISK-002, RISK-009, SEC-006 | Semgrep local rules and Hadolint | A.8.28, A.8.29 | Article 25&#40;1&#41; | Identify coding and Dockerfile problems; supporting technical evidence only | mixed | developer | reports/static/status.json; reports/static/semgrep.json; reports/static/hadolint.json; reports/static/checksums.json | Revalidate structured producer reports, exact context and SHA256 inventory where available; otherwise human review | implemented | NOT&#95;RUN: no current hosted execution verified in this change | Findings are informational. Execution/report errors block. Small local ruleset is not a comprehensive audit. |
+| CTL-007: Reduce privileges and resource exposure | RISK-009, RISK-014, SEC-007 | Compose read-only root, cap&#95;drop ALL, no-new-privileges, UID 10001; runtime validation | A.8.9, A.8.2 | Article 9&#40;1&#41; | Reduce privileges and resource exposure; supporting technical evidence only | blocking | devsecops-engineer | reports/container/status.json; reports/container/build.json; reports/container/checksums.json | Revalidate structured producer reports, exact context and SHA256 inventory where available; otherwise human review | implemented | NOT&#95;RUN: no current hosted execution verified in this change | Runtime validation must confirm expected UID and actual health binding; hardening does not prevent every escape. |
+| CTL-008: Constrain token authority and credential persistence | RISK-007, RISK-008, SEC-008 | Job permissions and persist-credentials false in versioned workflow | A.8.2, A.5.3 | Article 9 | Constrain token authority and credential persistence; supporting technical evidence only | procedural | devsecops-engineer | .github/workflows/devsecops.yml; repository settings review remains external | Revalidate structured producer reports, exact context and SHA256 inventory where available; otherwise human review | partial | NOT&#95;RUN: no current hosted execution verified in this change | Only notifications receive issues:write; only eligible release receives packages:write and id-token:write. Branch protection is external. |
+| CTL-009: Publish only the approved scanned image | RISK-005, RISK-006, SEC-009 | Trusted main push condition, gate dependency and exact archive/image transfer | A.8.32, A.5.21 | Article 9 | Publish only the approved scanned image; supporting technical evidence only | blocking | devsecops-engineer | reports/release/status.json; reports/release/publication.json; reports/release/cosign-verification.json; reports/release/checksums.json | Revalidate structured producer reports, exact context and SHA256 inventory where available; otherwise human review | implemented | NOT&#95;RUN: no current hosted execution verified in this change | Release is main-only, exact repository, successful gate and PASS output. Branches and PRs cannot publish. |
+| CTL-010: Bind an immutable image digest to expected workflow identity | RISK-005, RISK-006, SEC-010 | Cosign OIDC keyless signing and identity/issuer verification | A.8.24, A.8.32 | Article 9 | Bind an immutable image digest to expected workflow identity; supporting technical evidence only | blocking | devsecops-engineer | reports/release/status.json; reports/release/publication.json; reports/release/cosign-verification.json; reports/release/checksums.json | Revalidate structured producer reports, exact context and SHA256 inventory where available; otherwise human review | implemented | NOT&#95;RUN: no current hosted execution verified in this change | Record digest and verification JSON. No deployment admission enforcement exists yet. |
+| CTL-011: Keep risk proposals specific, owned and time-bounded | RISK-016, SEC-011 | Exact scanner/package/version register matching, approval completeness, expiry and fix reassessment | 6.1.2, 6.1.3, A.5.2, A.8.8 | Article 6, Article 8 | Keep risk proposals specific, owned and time-bounded; supporting technical evidence only | mixed | risk-owner | reports/container/status.json; reports/container/exceptions.json; reports/container/checksums.json | Revalidate structured producer reports, exact context and SHA256 inventory where available; otherwise human review | implemented | NOT&#95;RUN: no current hosted execution verified in this change | CI never approves risk. Exceptions cannot override mandatory Trivy policy. Pending and expired records remain visible. |
+| CTL-012: Create accountable remediation work items | RISK-002, RISK-004, RISK-016, SEC-012 | Trusted push Issue automation, deduplication and exact-fix closure | A.8.8, A.5.2 | Article 6, Article 9 | Create accountable remediation work items; supporting technical evidence only | mixed | security-analyst | reports/notifications/status.json; reports/notifications/notifications.json; reports/notifications/checksums.json | Revalidate structured producer reports, exact context and SHA256 inventory where available; otherwise human review | implemented | NOT&#95;RUN: no current hosted execution verified in this change | No raw secret values or scanner diagnostics. API success never changes gate results. Human ownership and deadlines remain required. |
+| CTL-013: Reject unauthorized or nonconforming deployments | RISK-010, SEC-013 | Planned Kyverno policy and Kubernetes security contexts | A.8.9, A.8.32 | Article 9 | Reject unauthorized or nonconforming deployments; supporting technical evidence only | planned | infrastructure-administrator | Versioned configuration and human review record &#40;execution evidence unavailable&#41; | Revalidate structured producer reports, exact context and SHA256 inventory where available; otherwise human review | planned | NOT&#95;RUN: no current hosted execution verified in this change | No manifests/controller/results found. No deployment enforcement claim. |
+| CTL-014: Detect suspicious runtime activity | RISK-011, SEC-014 | Planned Falco sensor and alert triage | A.8.16 | Article 10 | Detect suspicious runtime activity; supporting technical evidence only | planned | security-analyst | Versioned configuration and human review record &#40;execution evidence unavailable&#41; | Revalidate structured producer reports, exact context and SHA256 inventory where available; otherwise human review | planned | NOT&#95;RUN: no current hosted execution verified in this change | No Falco installation, rules or alert evidence found. |
+| CTL-015: Prevent insecure infrastructure configuration | RISK-012, SEC-015 | Planned Terraform review and Checkov evidence | A.8.9 | Article 9 | Prevent insecure infrastructure configuration; supporting technical evidence only | planned | infrastructure-administrator | Versioned configuration and human review record &#40;execution evidence unavailable&#41; | Revalidate structured producer reports, exact context and SHA256 inventory where available; otherwise human review | planned | NOT&#95;RUN: no current hosted execution verified in this change | No Terraform/Checkov implementation found. No cloud resources created. |
+| CTL-016: Preserve interpretable execution evidence | RISK-013, SEC-016 | Per-job SHA256 inventories, run/commit/image binding and always-uploaded artifacts | 7.5, A.5.33, A.5.28 | Article 6 | Preserve interpretable execution evidence; supporting technical evidence only | mixed | compliance-officer | reports/gate/status.json; reports/gate/presentation.json; reports/gate/checksums.json | Revalidate structured producer reports, exact context and SHA256 inventory where available; otherwise human review | partial | NOT&#95;RUN: no current hosted execution verified in this change | GitHub retention is 30 days, image archive 1 day. No external archive, authenticated timestamps or immutable record store. |
+| CTL-017: Relate observed controls to risks and selected references | RISK-013, RISK-016, SEC-017 | Catalog validation and read-only post-gate report aggregation | 9.1, A.8.16 | Article 6, Article 13 | Relate observed controls to risks and selected references; supporting technical evidence only | procedural | compliance-officer | reports/compliance/compliance-report.json; reports/governance/validation.json | Revalidate structured producer reports, exact context and SHA256 inventory where available; otherwise human review | partial | NOT&#95;RUN: no current hosted execution verified in this change | Per-run report implemented here; historical Grafana data source, dashboard and scheduled reassessment are absent. |
+| CTL-018: Coordinate containment, recovery and learning | RISK-001, RISK-005, RISK-011, RISK-013, RISK-014, SEC-018 | Documented tabletop runbooks and modeled escalation | A.5.24, A.5.25, A.5.26, A.5.27, A.5.28 | Article 10, Article 11, Article 17, Article 18, Article 19 | Coordinate containment, recovery and learning; supporting technical evidence only | procedural | incident-response-coordinator | docs/incident-response.md; response exercise/case records absent | Revalidate structured producer reports, exact context and SHA256 inventory where available; otherwise human review | documented | NOT&#95;RUN: no current hosted execution verified in this change | No operational response team, response exercise or regulatory reporting integration is verified. |
+| CTL-019: Check validation and deterministic API behavior | RISK-002, RISK-014, SEC-006 | Pytest API/policy tests and pip check with JUnit | A.8.29, A.8.25 | Article 25&#40;1&#41; | Check validation and deterministic API behavior; supporting technical evidence only | blocking | developer | reports/application/status.json; reports/application/junit.xml; reports/application/checksums.json | Revalidate structured producer reports, exact context and SHA256 inventory where available; otherwise human review | implemented | NOT&#95;RUN: no current hosted execution verified in this change | Tests are bounded; no availability SLA, resilience or penetration test program. |
+| CTL-020: Reject incomplete mandatory evidence or blocking findings | RISK-004, RISK-006, RISK-013, SEC-002 | Independent checksum/context/report revalidation of actual producer results | A.8.29, A.8.32 | Article 9 | Reject incomplete mandatory evidence or blocking findings; supporting technical evidence only | blocking | devsecops-engineer | reports/gate/status.json; reports/gate/presentation.json; reports/gate/checksums.json | Revalidate structured producer reports, exact context and SHA256 inventory where available; otherwise human review | implemented | NOT&#95;RUN: no current hosted execution verified in this change | Policy remains authoritative. Compliance reporting has no release-authorizing output. |
+| CTL-021: Retain evidence beyond runner/artifact lifetimes | RISK-013, SEC-016 | Planned authenticated S3-compatible archive and verified retrieval | A.5.33, A.5.28 | Article 6 | Retain evidence beyond runner/artifact lifetimes; supporting technical evidence only | planned | compliance-officer | Versioned configuration and human review record &#40;execution evidence unavailable&#41; | Revalidate structured producer reports, exact context and SHA256 inventory where available; otherwise human review | planned | NOT&#95;RUN: no current hosted execution verified in this change | No endpoint, credential model, archive implementation or retention configuration exists locally. |
+| CTL-022: Connect assets, risks, treatment and human responsibility | RISK-007, RISK-016, SEC-011 | Versioned policy catalog, risk register and validation | 5.3, 6.1.2, 6.1.3, 8.2, 8.3 | Article 5, Article 6, Article 8 | Connect assets, risks, treatment and human responsibility; supporting technical evidence only | procedural | risk-owner | security/risk-register.yml; docs/responsibilities.md; reports/governance/validation.json | Revalidate structured producer reports, exact context and SHA256 inventory where available; otherwise human review | documented | NOT&#95;RUN: no current hosted execution verified in this change | Educational modeled roles and scores; no appointed management body, authenticated approval or accepted residual risk. |
 
-Phase 4B turns independently verified blocking findings into traceable work
-items, without reclassifying execution errors as vulnerabilities. Finding,
-package, branch and run references support Clause 6.1.2 and DORA Article 8
-identification and review. Recommended remediation, fixed-version information
-and specific scan-linked closure support Clause 6.1.3, Annex A 8.8 and DORA
-Article 9 treatment and prevention. Requests to assign an owner and preserve
-human decisions in issue comments support Annex A 5.2 accountability. Versioned
-notification rules and retained API-action evidence support the documentation
-objectives of DORA Article 6.
+<!-- governance-catalog:end -->
 
-Issues complement the exception register; they do not approve its records or
-override expiry, ownership or risk-treatment requirements. **Exceptions cannot
-override mandatory Trivy blocking rules; Grype findings remain informational.**
-No detected secret values, source snippets or raw scanner diagnostics are
-copied into public issues. Credential revocation and secret-issue closure need
-human review. Automatic vulnerability closure requires a successful gate,
-specific finding absence, ecosystem coverage and exact reported fixed versions
-in the same image's SBOM; unrelated issues remain open.
+## Evidence and remaining gaps
 
-The issue body is bot-managed with the latest relevant run. Human comments and
-notification artifacts provide additional investigation/decision context;
-neither is an immutable audit trail. Maintainers must assign owners and define
-response deadlines, escalation, confidentiality and evidence-retention rules.
-There is no claim of ISO certification or full DORA compliance. This automation
-does not fulfil DORA regulatory incident notification obligations.
+The [reporting architecture](continuous-compliance.md) revalidates current
+checksummed producer reports without rebuilding or duplicating scans. Missing,
+malformed, skipped and historical evidence are distinct; none is proof of a
+clean scan. Reporting cannot change the gate decision or publication permissions.
+There is no overall compliance percentage. [Incident procedures](incident-response.md)
+are tabletop documentation; confirmed-incident classification and authority
+reporting require authorized human review. DORA 12 backup/restoration is a gap,
+not inferred from CI cleanup or stored image artifacts.
 
-## Planned controls and limitations
+Kubernetes/Kyverno, Falco, Terraform/Checkov, Grafana and external S3-compatible
+archiving are absent. Planned admission, runtime, infrastructure and archive
+controls are NOT_RUN. [Retention](evidence-retention.md) documents 30-day report
+artifacts/one-day image archives, access limits and future retrieval/deletion
+design; SHA256 alone is not authenticity or immutable storage. No actual external
+archive, dashboard, deployed recovery process, independent audit, organizational
+management review or authenticated risk approval was verified.
 
-Later assessment phases plan a controlled vulnerable dependency demonstration,
-Kubernetes, Kyverno, Falco, Terraform and Grafana. These are not implemented by
-Phase 4B. A local demo candidate draft is not an enforced demonstration or
-evidence of a hosted gate failure. Planned work is not an operating control.
-
-Formal risk scoring/acceptance criteria, authenticated approval workflows,
-immutable external evidence retention, enterprise asset ownership and assurance
-of compensating-control effectiveness remain outside this implementation.
-The two real Perl records have a proposed review window, not approved acceptance
-or an organisational remediation SLA.
-
-Expiry and fix checks run when CI or the evaluator runs; there is no scheduled
-reassessment. Notifications run only on eligible pushes, not PRs or scheduled
-scans, and stale runs can be skipped. Old artifacts are snapshots, not proof of
-today's fix availability or risk state. Errors are never presented as zero
-vulnerabilities. Compensating controls are not claimed to eliminate the finding.
-
-See the [exception operations guide](../security/exceptions.md) for schema,
-lifecycle precedence, candidate provenance, artifacts and local commands, and
-the [notification guide](../security/notifications.md) for conditions,
-deduplication, remediation proof and permission boundaries.
+The installed demo dependency is unchanged. A controlled failure/remediation
+claim requires real before/after scan and run references; passing unit tests do
+not establish the demonstration outcome or current vulnerability database state.

@@ -18,6 +18,11 @@ preliminary compliance mapping. This guide covers operation and maintenance.
 | `security/notifications.md` | Phase 4B trust boundaries, permissions, lifecycle, artifacts, troubleshooting and GitLab comparison. |
 | `security/exceptions.yml`, `security/exceptions.md` | Pending candidates, schema, lifecycle, approval requirements and original report provenance. |
 | `docs/compliance.md` | Selected ISO/DORA objectives, evidence mapping, planned controls and limitations. |
+| `scripts/reporting.py`, `tests/conftest.py` | Pure per-job summaries and default test isolation from CI command files, external services and real reports. |
+| `security/controls.yml`, `security/risk-register.yml` | Single mapping/policy catalog and educational risk assessments linked to existing exceptions. |
+| `scripts/validate_governance.py`, `scripts/governance_docs.py` | Validate governance references and generate/check catalog-derived documentation tables. |
+| `scripts/compliance_report.py`, `tests/test_governance.py` | Read-only current-run technical alignment aggregation and regression coverage. |
+| `docs/governance.md`, `docs/continuous-compliance.md` | Modeled governance and report operation, including missing dashboard/archive/deployment integrations. |
 | `scripts/image_delivery.py` | Exports the built ID, checks the archive, loads without rebuilding, pushes, signs and verifies. |
 | `security/tools.json` | Verified release URLs, asset hashes, action commits, schema sources and package versions. |
 | `security/semgrep.yml` | Reviewed local community-edition SAST rules; no remote ruleset download. |
@@ -172,6 +177,9 @@ Phase 4A adds exception lifecycle tracking, without mandatory policy waivers.
 Phase 4B adds trusted-push GitHub Issue notifications using the built-in token;
 see [notifications.md](notifications.md). There is no external archive, deployment,
 policy controller, runtime threat sensor or monitoring integration in this phase.
+The downstream governance/compliance report records these gaps as NOT_RUN; see
+[continuous compliance](../docs/continuous-compliance.md). It does not authorize
+publication or alter existing mandatory policy.
 
 ## Updating pins
 

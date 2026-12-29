@@ -6,7 +6,9 @@ technical assessment. Version: **0.1.0**.
 **The pricing model is a demonstration, not a real insurance pricing system or
 an insurance offer.** No customer data is stored, and no external services are
 called. The project contains the API, its tests, secure containerization, and a
-Phase 3 DevSecOps workflow for validation and signed image delivery.
+DevSecOps workflow for validation, signed image delivery and evidence-based
+technical alignment reporting. Start with the [governance guide](docs/governance.md)
+for modeled risks, responsibilities and the implemented/planned boundary.
 
 ## Project structure
 
@@ -45,9 +47,10 @@ securequote-devsecops/
 - `Dockerfile`: two-stage build, pinned Python base, non-root runtime, health check.
 - `.dockerignore`: permits only the exact files required by the build.
 - `compose.yaml`: one local service with runtime security restrictions.
-- `.github/workflows/devsecops.yml`: seven-job security, notification and image delivery workflow.
+- `.github/workflows/devsecops.yml`: eight jobs for security, notifications, image delivery and governance reporting.
 - `scripts/`: small Python CI helpers and independently testable policy logic.
 - `security/`: pinned tools, reviewed Semgrep rules, offline SBOM schemas, and guide.
+- `docs/`: governance, risk, compliance, incident response and evidence operations.
 - `.gitignore`: excludes the virtual environment, caches, local secrets, and logs.
 - `README.md`: setup, API usage, and implementation explanation.
 
@@ -698,23 +701,57 @@ The image and scanner downloads, vulnerability databases, GitHub artifacts,
 GHCR, and public Sigstore/Fulcio/Rekor endpoints require network availability.
 Unavailable services cause an explicit error, not a successful clean scan.
 
-### Preliminary ISO 27001 / DORA mapping
+### Governance, risk and selected compliance alignment
 
-This is a supporting-evidence mapping, not certification, a legal opinion, or
-proof of regulatory compliance. Control selection still needs an organisation's
-ISMS risk assessment and Statement of Applicability. References were checked
-against [ISO's edition information](https://www.iso.org/standard/27001),
-[ISACA Germany's control cross-reference](https://isaca.de/images/Publikationen/Leitfaden/ISACA_Implementation_guide_ISOIEC_27001_2022_Englisch_final.pdf),
-and the [official DORA text](https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:32022R2554).
+Technical controls enforce delivery policy; a versioned catalog connects them
+to modeled risks, responsible roles, human treatment decisions and audit evidence.
+This educational project demonstrates selected technical alignment, not ISO
+certification or full DORA compliance. No real management approvals are claimed.
 
-| Control | ISO/IEC 27001:2022 Annex A | DORA (EU 2022/2554) | Implementation/evidence | Limitation |
-| --- | --- | --- | --- | --- |
-| Secret detection | A.5.17; A.8.28 — authentication material and coding practices | Art. 9(3)(b), limiting unauthorised access | Gitleaks source/history JSON, redacted counts and blocking result | Detection is not credential rotation or full access management. |
-| Vulnerability management | A.8.8 — handling technical vulnerabilities | Art. 8(2); Art. 25(1) | Complete Trivy/Grype reports and fixable-critical policy | Database coverage varies; this threshold is not a complete risk treatment process. |
-| Software inventory | A.5.9 — maintaining asset inventories | Art. 8(1), 8(6) | Syft BOM tied to commit/image with schema validation | Image inventory is only a subset of organisation-wide ICT assets. |
-| Security testing | A.8.29 — development and acceptance testing | Art. 24(1); Art. 25(1) | Pytest/runtime tests, local Semgrep/Hadolint reports | No penetration, resilience, or production testing programme is provided. |
-| Evidence traceability | A.8.15; A.5.33 — logs and records protection | Art. 24(5), support for testing/remediation validation | Per-run reports, checksums, job status and gate summary | Limited-retention GitHub artifacts are not immutable regulatory archives or a remediation process. |
-| Supply chain integrity | A.5.21; A.8.32 — supply-chain and change controls | Art. 9(3)(c), 9(4)(e), supporting integrity/change controls | Verified tool pins, exact image transfer, OIDC signature and verification JSON | Does not assess every supplier, dependency, or organisational change approval. |
+<!-- governance-catalog:start -->
+
+| Control | ISO alignment (exact references need licensed verification) | DORA | Evidence / boundary |
+| --- | --- | --- | --- |
+| CTL-001 Secret detection | A.8.28 | Article 9&#40;1&#41; | reports/secrets/status.json; reports/secrets/gitleaks-git.json; reports/secrets/gitleaks-dir.json; reports/secrets/checksums.json; implemented |
+| CTL-002 Fixable CRITICAL vulnerabilities | A.8.8 | Article 9&#40;1&#41;, Article 25&#40;1&#41; | reports/container/status.json; reports/container/build.json; reports/container/trivy.json; reports/container/checksums.json; implemented |
+| CTL-004 Mandatory SBOM | A.5.9 | Article 8&#40;1&#41;, Article 8&#40;6&#41; | reports/container/status.json; reports/container/build.json; reports/container/sbom.cdx.json; reports/container/checksums.json; implemented |
+| CTL-010 Image signing and verification | A.8.24, A.8.32 | Article 9 | reports/release/status.json; reports/release/publication.json; reports/release/cosign-verification.json; reports/release/checksums.json; implemented |
+| CTL-011 Vulnerability exceptions | 6.1.2, 6.1.3, A.5.2, A.8.8 | Article 6, Article 8 | reports/container/status.json; reports/container/exceptions.json; reports/container/checksums.json; implemented |
+| CTL-012 Security notifications | A.8.8, A.5.2 | Article 6, Article 9 | reports/notifications/status.json; reports/notifications/notifications.json; reports/notifications/checksums.json; implemented |
+
+<!-- governance-catalog:end -->
+
+The [governance guide](docs/governance.md) defines scope, objectives and PDCA.
+The [18-policy catalog](docs/security-policy.md), [16-risk assessment](docs/risk-management.md),
+[RACI](docs/responsibilities.md), [detailed mapping](docs/compliance.md) and
+[scoped applicability extract](docs/statement-of-applicability.md) explain the model.
+Likelihood × impact (1-5 each) is an educational choice, not a mandated formula.
+Exceptions are owned, justified, approval-tracked and time-bounded; CI never
+approves risk and cannot waive Trivy. Grype findings remain informational.
+
+The read-only [compliance report](docs/continuous-compliance.md) aggregates actual
+evidence after gate/notification/release completion, with explicit missing/error/
+historical states and no compliance percentage. Run:
+
+```bash
+python -m scripts.validate_governance
+python -m scripts.governance_docs --check
+python -m scripts.compliance_report --inputs gate-input
+```
+
+[Incident runbooks](docs/incident-response.md) cover triage, containment, recovery
+and learning; public Issues are not regulatory incident reporting.
+[Evidence retention](docs/evidence-retention.md) explains SHA256 verification,
+30-day report artifacts, one-day image archives and authenticity limitations.
+Kubernetes/Kyverno, Falco, Terraform/Checkov, Grafana and an external archive are
+absent/planned; there is no running compliance dashboard or storage integration.
+See [actual validation](security/local-validation.md); hosted execution of these
+new changes is not yet verified. [Summary isolation](docs/reporting.md) prevents
+unit-test fixtures from appearing as real pipeline findings.
+
+Local validation on 2026-12-29: **307 tests passed** using Python 3.12.10;
+Actionlint 1.7.12, catalog/document checks and `pip check` passed. The simulated
+CI command files and existing security reports stayed unchanged during tests.
 
 ### Validation, review, and interview guide
 
