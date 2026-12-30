@@ -28,6 +28,8 @@ WORKFLOW = ".github/workflows/devsecops.yml"
 IDENTITY = f"https://github.com/{REPOSITORY}/{WORKFLOW}@refs/heads/main"
 ISSUER = "https://token.actions.githubusercontent.com"
 NAMESPACE = "securequote"
+SERVICE_PROXY_REFERENCE = "securequote:http"
+HEALTH_PROXY_PATH = f"/api/v1/namespaces/{NAMESPACE}/services/{SERVICE_PROXY_REFERENCE}/proxy/health"
 REQUIRED_JOBS = {
     "Application and policy tests", "Redacted source and history secret detection",
     "Local Semgrep and Hadolint analysis", "Build once, validate runtime, scan image and SBOM",
@@ -41,6 +43,16 @@ MAX_BYTES = 8_000_000
 
 class DeploymentError(RuntimeError):
     """Controlled error code only: raw HTTP/command responses never enter logs."""
+
+
+class ReportingRejected(DeploymentError):
+    def __init__(self, status: int, headers):
+        super().__init__(f"REPORT_REJECTED_{status}")
+        now = time.time()
+        retry = headers.get("Retry-After", "")
+        reset = headers.get("X-RateLimit-Reset", "")
+        self.retry_at = max(now + 60, now + int(retry) if retry.isdigit() else now,
+                            int(reset) if reset.isdigit() else now)
 
 
 def require(condition: bool, code: str) -> None:
@@ -105,7 +117,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 class GitHub:
-    """Read-only API plus bounded, credential-isolated artifact/registry reads."""
+    """Credential-isolated reads; writes only to this repository's Deployments API."""
     def __init__(self, token: str, sleep=time.sleep):
         require(bool(token.strip()) and "\n" not in token.strip(), "INVALID_GITHUB_CREDENTIAL")
         self.token = token.strip()
@@ -123,6 +135,9 @@ class GitHub:
             except HTTPError as error:
                 if error.code == 302:
                     return 302, b"", {"Location": error.headers.get("Location", "")}
+                if url.startswith("https://api.github.com/") and (error.code == 429 or
+                        (error.code == 403 and (error.headers.get("Retry-After") or error.headers.get("X-RateLimit-Remaining") == "0"))):
+                    raise ReportingRejected(error.code, error.headers) from None
                 if error.code not in {429, 500, 502, 503, 504} or attempt == 2:
                     raise DeploymentError("HTTP_REQUEST_FAILED") from None
             except (URLError, TimeoutError, OSError):
@@ -150,6 +165,42 @@ class GitHub:
             if len(rows) < 100:
                 return result
         raise DeploymentError("API_PAGINATION_LIMIT")
+
+    def deployment_rows(self, path: str) -> list:
+        result = []
+        separator = "&" if "?" in path else "?"
+        for page in range(1, 11):
+            rows = self.api(f"{path}{separator}per_page=100&page={page}")
+            require(isinstance(rows, list), "INVALID_DEPLOYMENT_LIST")
+            result.extend(rows)
+            if len(rows) < 100:
+                return result
+        raise DeploymentError("DEPLOYMENT_PAGINATION_LIMIT")
+
+    def deployment_post(self, path: str, body: dict) -> dict:
+        # POST has no documented idempotency key. Never blindly retry a request
+        # which might have reached GitHub; the durable outbox reconciles it first.
+        require(bool(re.fullmatch(r"/deployments(?:/[1-9][0-9]*/statuses)?", path)), "INVALID_DEPLOYMENT_PATH")
+        request = Request("https://api.github.com/repos/" + REPOSITORY + path,
+            data=json.dumps(body).encode(), method="POST", headers={
+                "Authorization": "Bearer " + self.token, "Accept": "application/vnd.github+json",
+                "Content-Type": "application/json", "X-GitHub-Api-Version": "2026-03-10",
+                "User-Agent": "SecureQuote-local-CD"})
+        try:
+            with self.opener.open(request, timeout=25) as response:
+                payload = response.read(MAX_BYTES + 1)
+                require(response.status == 201 and len(payload) <= MAX_BYTES, "REPORT_WRITE_UNCERTAIN")
+                result = parse_json(payload)
+                require(isinstance(result, dict) and positive_integer(result.get("id")), "REPORT_WRITE_UNCERTAIN")
+                return result
+        except HTTPError as error:
+            # Definite rejection can be retried on a later poll (including rate
+            # limiting); redirects, 5xx and transport loss remain ambiguous.
+            if error.code in {400, 401, 403, 404, 409, 422, 429}:
+                raise ReportingRejected(error.code, error.headers) from None
+            raise DeploymentError("REPORT_WRITE_UNCERTAIN") from None
+        except (URLError, TimeoutError, OSError, ValueError):
+            raise DeploymentError("REPORT_WRITE_UNCERTAIN") from None
 
     def archive(self, artifact: dict) -> bytes:
         code, _, headers = self.fetch(f"https://api.github.com/repos/{REPOSITORY}/actions/artifacts/{artifact['id']}/zip",
@@ -300,8 +351,8 @@ def validate_application_manifest(payload: bytes, release: dict) -> None:
 
 
 class Kubernetes:
-    def __init__(self, config: Config, runner=subprocess.run):
-        self.config, self.runner = config, runner
+    def __init__(self, config: Config, runner=subprocess.run, sleep=time.sleep):
+        self.config, self.runner, self.sleep = config, runner, sleep
 
     def command(self, args: list[str], *, body: dict | None = None, timeout: int = 30, allow_error=False):
         try:
@@ -329,6 +380,12 @@ class Kubernetes:
         user = parse_json(self.k("auth", "whoami", "-o", "json").stdout)["status"]["userInfo"]
         require(user.get("username") == "securequote-deployer" and "system:masters" not in user.get("groups", []),
                 "DEDICATED_KUBERNETES_IDENTITY_REQUIRED")
+        for resource, extra, code in (
+            ("services/securequote", [], "SERVICE_READ_AUTHORIZATION_REQUIRED"),
+            ("services/" + SERVICE_PROXY_REFERENCE, ["--subresource=proxy"], "SERVICE_PROXY_AUTHORIZATION_REQUIRED"),
+        ):
+            result = self.k("auth", "can-i", "get", resource, *extra, "--quiet", allow_error=True)
+            require(result.returncode == 0, code)
 
     def verify_signature(self, release: dict) -> None:
         output = self.command([self.config.cosign, "verify", "--certificate-identity", IDENTITY,
@@ -365,6 +422,25 @@ class Kubernetes:
                     and "denied the request" in message and policy in message, "KYVERNO_ENFORCEMENT_NOT_PROVEN")
         self.k("replace", "--dry-run=server", "--validate=strict", "-f", "-", body=document)
 
+    def service_health(self) -> None:
+        """Retry only transient API ServiceUnavailable responses, never waive health."""
+        for attempt in range(4):
+            result = self.k("get", "--raw", HEALTH_PROXY_PATH, "--request-timeout=5s",
+                            timeout=10, allow_error=True)
+            if result.returncode == 0:
+                try:
+                    health = parse_json(result.stdout)
+                except (ValueError, DeploymentError):
+                    raise DeploymentError("HEALTH_CHECK_FAILED") from None
+                require(health == {"status": "healthy"}, "HEALTH_CHECK_FAILED")
+                return
+            message = result.stderr.lower()
+            require("(forbidden)" not in message, "HEALTH_PROXY_FORBIDDEN")
+            require("(unauthorized)" not in message, "HEALTH_PROXY_UNAUTHORIZED")
+            require("(serviceunavailable)" in message, "HEALTH_PROXY_REQUEST_FAILED")
+            require(attempt < 3, "HEALTH_PROXY_UNAVAILABLE")
+            self.sleep(2 ** attempt)
+
     def healthy(self, release: dict, *, wait=False) -> None:
         if wait:
             self.k("rollout", "status", "deployment/securequote", "--timeout=180s", timeout=200)
@@ -397,10 +473,10 @@ class Kubernetes:
                         release["image"], release["image"].split("@")[1]}, "RUNNING_DIGEST_NOT_PROVEN")
         service = self.get("service", "securequote")
         require(service["spec"].get("type") == "ClusterIP" and service["spec"].get("selector") == LABELS
-                and len(service["spec"]["ports"]) == 1 and service["spec"]["ports"][0].get("port") == 8000
+                and len(service["spec"]["ports"]) == 1 and service["spec"]["ports"][0].get("name") == "http"
+                and service["spec"]["ports"][0].get("protocol", "TCP") == "TCP" and service["spec"]["ports"][0].get("port") == 8000
                 and service["spec"]["ports"][0].get("targetPort") == 8000, "SERVICE_SCOPE_MISMATCH")
-        health = parse_json(self.k("get", "--raw", "/api/v1/namespaces/securequote/services/securequote/proxy/health").stdout)
-        require(health == {"status": "healthy"}, "HEALTH_CHECK_FAILED")
+        self.service_health()
         final = self.get("deployment", "securequote")
         require(final["metadata"]["uid"] == deployment["metadata"]["uid"]
                 and final["metadata"]["generation"] == deployment["metadata"]["generation"], "DEPLOYMENT_CHANGED_DURING_VALIDATION")
@@ -481,24 +557,158 @@ def matches(expected, actual) -> bool:
     return type(expected) is type(actual) and expected == actual
 
 
+class DeploymentReporter:
+    """A small durable outbox, independent of Kubernetes success/failure handling.
+
+    Persist intent before POST. After a lost response, reconcile by exact payload
+    or event marker. If absent, hold reporting for review instead of risking a
+    duplicate POST; GitHub provides no atomic create-if-absent operation.
+    """
+    def __init__(self, agent):
+        self.agent = agent
+        self.deadline = float("inf")
+
+    def budget(self) -> None:
+        require(time.monotonic() < self.deadline, "REPORT_BUDGET_DEFERRED")
+
+    def key(self, release: dict) -> str:
+        values = [self.agent.config.repository_id, self.agent.config.workflow_id,
+                  release["run_id"], release["run_attempt"], release["commit"], approved_image(release["image"])]
+        return hashlib.sha256(json.dumps(values).encode()).hexdigest()
+
+    def entry(self, release: dict) -> dict | None:
+        return self.agent.state.get("github_deployments", {}).get(self.key(release))
+
+    def queue(self, release: dict, state: str) -> None:
+        require(state in {"pending", "in_progress", "success", "failure", "error"}, "INVALID_REPORT_STATE")
+        key = self.key(release)
+        entries = self.agent.state.setdefault("github_deployments", {})
+        entry = entries.setdefault(key, {"release": {k: release[k] for k in ("commit", "run_id", "run_attempt", "image")},
+                                        "creation": "ready", "events": []})
+        if entry["events"] and entry["events"][-1]["state"] == state:
+            self.agent.save()
+            return
+        timestamp = datetime.now(timezone.utc).isoformat()
+        entry["events"].append({"state": state, "timestamp": timestamp, "delivery": "ready",
+            "description": f"{state} SQCD {key[:20]}:{len(entry['events']) + 1} {timestamp}"})
+        # The caller's pending/last_success/failed changes share this atomic save.
+        self.agent.save()
+
+    def payload(self, key: str, entry: dict) -> dict:
+        return {"agent": "securequote-local-cd", "key": key, **entry["release"],
+                "timestamp": entry["events"][0]["timestamp"],
+                "workflow_url": f"https://github.com/{REPOSITORY}/actions/runs/{entry['release']['run_id']}"}
+
+    def validate_record(self, record: dict, key: str, entry: dict) -> None:
+        require(positive_integer(record.get("id")) and record.get("sha") == entry["release"]["commit"]
+                and record.get("ref") == entry["release"]["commit"] and record.get("environment") == "minikube"
+                and record.get("task") == "deploy" and record.get("payload") == self.payload(key, entry),
+                "REPORT_RECORD_MISMATCH")
+
+    def deliver(self, key: str, entry: dict) -> None:
+        api = self.agent.api
+        if entry.get("retry_at", 0) > time.time():
+            return
+        if not entry.get("deployment_id"):
+            rows = api.deployment_rows("/deployments?" + urlencode({"sha": entry["release"]["commit"],
+                                                                     "environment": "minikube", "task": "deploy"}))
+            found = [row for row in rows if isinstance(row.get("payload"), dict) and row["payload"].get("key") == key]
+            require(len(found) <= 1, "REPORT_DUPLICATE_REQUIRES_REVIEW")
+            if found:
+                record = found[0]
+            else:
+                require(entry["creation"] != "uncertain", "REPORT_CREATE_UNCERTAIN_REQUIRES_REVIEW")
+                self.budget()
+                entry["creation"] = "uncertain"
+                self.agent.save()
+                try:
+                    record = api.deployment_post("/deployments", {"ref": entry["release"]["commit"],
+                        "environment": "minikube", "task": "deploy", "auto_merge": False,
+                        # Actual attempt-specific required jobs were checked by approve().
+                        "required_contexts": [], "production_environment": False, "transient_environment": False,
+                        "description": "SecureQuote verified local deployment", "payload": self.payload(key, entry)})
+                except ReportingRejected:
+                    entry["creation"] = "ready"
+                    raise
+            self.validate_record(record, key, entry)
+            entry.update(deployment_id=record["id"], creation="sent")
+            self.agent.save()
+        # Verify persisted ID binding, rather than trusting an unrelated remote ID.
+        path = f"/deployments/{entry['deployment_id']}"
+        self.budget()
+        self.validate_record(api.api(path), key, entry)
+        for event in entry["events"]:
+            if event["delivery"] == "sent":
+                continue
+            self.budget()
+            body = {"state": event["state"], "description": event["description"],
+                    "log_url": self.payload(key, entry)["workflow_url"], "auto_inactive": False}
+            existing = api.deployment_rows(path + "/statuses")
+            found = [row for row in existing if all(row.get(k) == body[k] for k in ("state", "description", "log_url"))]
+            if not found:
+                require(event["delivery"] != "uncertain", "REPORT_STATUS_UNCERTAIN_REQUIRES_REVIEW")
+                self.budget()
+                event["delivery"] = "uncertain"
+                self.agent.save()
+                try:
+                    result = api.deployment_post(path + "/statuses", body)
+                    require(all(result.get(k) == body[k] for k in ("state", "description", "log_url")), "REPORT_WRITE_UNCERTAIN")
+                except ReportingRejected:
+                    event["delivery"] = "ready"
+                    raise
+            event["delivery"] = "sent"
+            self.agent.save()
+        entry.pop("error", None)
+        entry.pop("retry_at", None)
+        self.agent.save()
+
+    def flush(self) -> None:
+        for key, entry in self.agent.state.get("github_deployments", {}).items():
+            if time.monotonic() >= self.deadline:
+                return
+            if entry.get("deployment_id") and all(e["delivery"] == "sent" for e in entry["events"]):
+                continue
+            try:
+                self.deliver(key, entry)
+            except Exception as error:
+                code = str(error) if isinstance(error, DeploymentError) else "REPORT_EXECUTION_ERROR"
+                entry["error"] = code if re.fullmatch(r"[A-Z][A-Z0-9_]{1,100}", code) else "REPORT_EXECUTION_ERROR"
+                if isinstance(error, ReportingRejected):
+                    entry["retry_at"] = error.retry_at
+                self.agent.save()
+
+    def summary(self) -> list[dict]:
+        return [{"run_id": e["release"]["run_id"], "commit": e["release"]["commit"],
+                 "image": e["release"]["image"], "deployment_id": e.get("deployment_id"),
+                 "desired_state": e["events"][-1]["state"],
+                 "reporting_status": "DELIVERED" if e.get("deployment_id") and all(
+                     row["delivery"] == "sent" for row in e["events"]) else "PENDING",
+                 "error": e.get("error")} for e in self.agent.state.get("github_deployments", {}).values()]
+
+
 class Agent:
     def __init__(self, config: Config, api: GitHub, kube: Kubernetes):
         self.config, self.api, self.kube = config, api, kube
         self.path = config.state_dir / "state.json"
         self.active = None
         self.signature_verification = "NOT_RUN"
+        self.check_only = False
         self.state = parse_json(self.path.read_bytes()) if self.path.exists() else {
             "schema_version": 1, "repository_id": config.repository_id, "workflow_id": config.workflow_id}
         require(self.state.get("schema_version") == 1 and self.state.get("repository_id") == config.repository_id
                 and self.state.get("workflow_id") == config.workflow_id, "STATE_IDENTITY_MISMATCH")
+        self.reporter = DeploymentReporter(self)
 
     def save(self) -> None:
         atomic_json(self.path, self.state)
 
-    def evidence(self, status: str, release: dict | None = None, **extra) -> dict:
+    def evidence(self, status: str, release: dict | None = None, *, flush_reporting=True, **extra) -> dict:
+        if flush_reporting and not self.check_only:
+            self.reporter.flush()
         report = {"schema_version": 1, "status": status, "timestamp": datetime.now(timezone.utc).isoformat(),
                   "repository": REPOSITORY, "workflow_id": self.config.workflow_id,
-                  "release": release, "signature_verification": self.signature_verification, **extra}
+                  "release": release, "signature_verification": self.signature_verification,
+                  "github_deployments": self.reporter.summary(), **extra}
         filename = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ") + ".json"
         atomic_json(self.config.state_dir / "evidence" / filename, report)
         return report
@@ -548,7 +758,7 @@ class Agent:
             rollback_error = str(failure) if isinstance(failure, DeploymentError) else "ROLLBACK_EXECUTION_ERROR"
         self.state.pop("pending", None)
         self.state["failed"] = candidate
-        self.save()  # Keep the high-water mark even after rollback.
+        self.reporter.queue(candidate, "failure")  # Retain high-water even after rollback.
         return self.evidence("FAILED", candidate, error=error, rollback_status=rollback,
                              rollback_release=previous if rollback == "SUCCEEDED" else None, rollback_error=rollback_error)
 
@@ -565,10 +775,25 @@ class Agent:
             return self.fail_and_rollback(candidate, previous, "INTERRUPTED_DEPLOYMENT")
         self.state.update(last_success=candidate)
         self.state.pop("pending", None)
-        self.save()
+        self.reporter.queue(candidate, "success")
         return self.evidence("RECOVERED", candidate, signature_verification="PASS", rollout="PASS", health="PASS")
 
     def tick(self, *, check_only=False, retry_failed=False) -> dict:
+        self.check_only = check_only
+        self.reporter.deadline = time.monotonic() + 60
+        if not check_only:
+            self.reporter.flush()
+        try:
+            return self._tick(check_only=check_only, retry_failed=retry_failed)
+        except Exception:
+            if not check_only and self.active and "image" in self.active:
+                entry = self.reporter.entry(self.active)
+                if entry and entry["events"][-1]["state"] in {"pending", "in_progress"}:
+                    self.reporter.queue(self.active, "error")
+                self.reporter.flush()
+            raise
+
+    def _tick(self, *, check_only=False, retry_failed=False) -> dict:
         self.kube.identity()
         require(not check_only or not self.state.get("pending"), "PENDING_REQUIRES_RECOVERY")
         if self.state.get("pending"):
@@ -594,6 +819,11 @@ class Agent:
         live = self.kube.get("deployment", "securequote")
         current = deployment_image(live)  # Existing resources are an operator bootstrap prerequisite.
         document = render(self.config, release, live)
+        if not check_only:
+            entry = self.reporter.entry(release)
+            if not entry or (retry_failed and entry["events"][-1]["state"] in {"failure", "error"}):
+                self.reporter.queue(release, "pending")
+                self.reporter.flush()
         self.kube.admission(document)
         if check_only:
             return self.evidence("READY_FOR_REVIEW", release, signature_verification="PASS", kyverno_admission="PASS")
@@ -601,14 +831,16 @@ class Agent:
             self.kube.healthy(release)
             self.state.update(highwater=release, last_success=release)
             self.state.pop("failed", None)
-            self.save()
+            self.reporter.queue(release, "success")
             return self.evidence("ALREADY_DEPLOYED", release, signature_verification="PASS", rollout="PASS", health="PASS")
-        # Recheck immutable run identity and main immediately before a real write.
+        self.reporter.queue(release, "in_progress")
+        self.reporter.flush()
+        # No reporting network calls between this recheck and the real write.
         fresh = validate_run(self.api.api(f"/actions/runs/{release['run_id']}"), self.config)
         require(fresh == selected and identity(self.api, self.config) == release["commit"], "RELEASE_ADVANCED_DURING_CHECKS")
         prior = previous if previous and previous["image"] == current else None
         self.state.update(highwater=release, pending={"release": release, "previous": prior, "deployment_uid": live["metadata"]["uid"]})
-        self.save()  # Durable intent before the only live mutation; recover after interruption.
+        self.save()  # Durable intent before mutation; recover after interruption.
         try:
             self.kube.k("replace", "-f", "-", body=document)
             self.kube.healthy(release, wait=True)
@@ -617,7 +849,7 @@ class Agent:
         self.state.update(last_success=release)
         self.state.pop("pending", None)
         self.state.pop("failed", None)
-        self.save()
+        self.reporter.queue(release, "success")
         return self.evidence("DEPLOYED", release, signature_verification="PASS", kyverno_admission="PASS", rollout="PASS", health="PASS")
 
 
@@ -675,7 +907,9 @@ def main() -> int:
     except Exception as error:
         code = str(error) if isinstance(error, DeploymentError) else "DEPLOYMENT_EXECUTION_ERROR"
         status = "SKIPPED_ALREADY_RUNNING" if code == "DEPLOYMENT_ALREADY_RUNNING" else "ERROR"
-        report = agent.evidence(status, agent.active, error=code) if agent else {"status": status, "error": code}
+        # The with-block has released flock. tick() already attempted reporting
+        # under that lock; never perform state/API writes from this error handler.
+        report = agent.evidence(status, agent.active, error=code, flush_reporting=False) if agent else {"status": status, "error": code}
         print(json.dumps(report, sort_keys=True))
         return 0 if code == "DEPLOYMENT_ALREADY_RUNNING" else 1
 

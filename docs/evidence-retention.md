@@ -35,6 +35,20 @@ replace both data and checksum. Reports/contexts are not independently signed
 audit records. Cosign image signatures authenticate image identity, not every
 scanner report or retention decision.
 
+Local CD adds protected `/var/lib/securequote-cd/state.json` and timestamped
+`evidence/*.json`, including CI run/commit/image, GitHub deployment ID, lifecycle
+and separate reporting outcome. The outbox retains IDs and exact delivery markers
+for deduplication and interruption recovery. Do not prune/reset it to force a
+deployment or retry. No automatic state/evidence rotation is implemented; the
+operator must monitor disk use and review a retention/backup procedure that
+preserves deduplication/high-water/failed-release history. GitHub deployment
+payloads/statuses contain only approved public metadata. They are mutable hosted
+records, not an immutable external archive; keep required evidence under reviewed
+retention rather than relying solely on the deployment UI. GitHub documents
+[90-day retention of previous deployment statuses](https://docs.github.com/en/rest/deployments/statuses?apiVersion=2026-03-10#data-retention),
+with the current status retained. No project-specific regulatory retention period
+is inferred from that platform behavior.
+
 ## Retrieval and verification
 
 Download a specific run into a new ignored directory with an authorized GitHub

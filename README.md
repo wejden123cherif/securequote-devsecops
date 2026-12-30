@@ -12,9 +12,20 @@ for modeled risks, responsibilities and the implemented/planned boundary.
 
 Local pull-based CD is implemented as a Python oneshot service and 60-second
 Systemd timer, separate from GitHub-hosted CI. See the [CD architecture](docs/continuous-deployment.md)
-and [staged installation guide](deployment/README.md). The service/timer and live
-RBAC are **not installed**; actual VM admission, rollout and rollback validation
+and [staged installation guide](deployment/README.md). The operator reports live
+admission/rollout validation followed by a named-port health proxy failure; this
+change fixes that path and prepares GitHub Deployments reporting. Live upgrades
 still require review and approval. No self-hosted runner is introduced.
+
+The feedback loop is CI security gates → signed GHCR digest → local verification
+and Minikube deployment → GitHub Deployment status for environment `minikube`.
+Workflow success and deployment success are distinct. The existing VM credential
+adds **Deployments: read/write** alongside Actions/Contents/Metadata read. Status
+delivery is tracked separately from rollout/health; API outages cannot cause a
+healthy application to be redeployed or rolled back. See the exact
+[upgrade and validation commands](deployment/README.md#final-integration-upgrade-and-feedback-verification).
+GitHub Deployments reporting updates deployment interfaces, not a finished
+workflow's jobs. Local tests mock these APIs; live reporting remains to validate.
 
 ## Project structure
 
@@ -749,8 +760,10 @@ python -m scripts.compliance_report --inputs gate-input
 and learning; public Issues are not regulatory incident reporting.
 [Evidence retention](docs/evidence-retention.md) explains SHA256 verification,
 30-day report artifacts, one-day image archives and authenticity limitations.
-Kubernetes/Kyverno, Falco, Terraform/Checkov, Grafana and an external archive are
-absent/planned; there is no running compliance dashboard or storage integration.
+Kubernetes/Kyverno and local pull-based CD have since been added with offline
+tests; the original catalog's operational verification boundary is retained.
+Falco, Terraform/Checkov, Grafana and an external archive remain absent locally;
+there is no implemented compliance dashboard or external storage integration.
 See [actual validation](security/local-validation.md); hosted execution of these
 new changes is not yet verified. [Summary isolation](docs/reporting.md) prevents
 unit-test fixtures from appearing as real pipeline findings.

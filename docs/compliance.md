@@ -101,9 +101,11 @@ are tabletop documentation; confirmed-incident classification and authority
 reporting require authorized human review. DORA 12 backup/restoration is a gap,
 not inferred from CI cleanup or stored image artifacts.
 
-Kubernetes/Kyverno, Falco, Terraform/Checkov, Grafana and external S3-compatible
-archiving are absent. Planned admission, runtime, infrastructure and archive
-controls are NOT_RUN. [Retention](evidence-retention.md) documents 30-day report
+The original catalog predates the later Kubernetes/Kyverno and local-CD files.
+Those mechanisms now have offline tests; their catalog operational status is not
+promoted automatically. Falco, Terraform/Checkov, Grafana and external S3-compatible
+archiving remain absent locally. Planned/runtime/infrastructure/archive controls
+are NOT_RUN. [Retention](evidence-retention.md) documents 30-day report
 artifacts/one-day image archives, access limits and future retrieval/deletion
 design; SHA256 alone is not authenticity or immutable storage. No actual external
 archive, dashboard, deployed recovery process, independent audit, organizational
@@ -112,3 +114,25 @@ management review or authenticated risk approval was verified.
 The installed demo dependency is unchanged. A controlled failure/remediation
 claim requires real before/after scan and run references; passing unit tests do
 not establish the demonstration outcome or current vulnerability database state.
+
+## Local CD reporting: additional technical alignment
+
+This supplementary mapping does not change the generated control catalog or
+claim independent live verification. Exact ISO mappings remain provisional as
+explained above; the existing DORA scope/interpretation limits still apply.
+
+| Mechanism | Selected objective supported | Evidence and limitation |
+| --- | --- | --- |
+| Approved CI run/commit/digest bound to a GitHub Deployment | ISO A.8.32 change management; DORA Article 9 protection/prevention | Run-bound release artifact, Cosign result, deployment payload and local JSON; metadata is not human change approval |
+| Rollout, runtime digest and application health required before success | ISO A.8.32 and 9.1 evaluation; DORA Articles 6 and 9 risk management/control | Timestamped runtime/health outcomes and success status; unit tests are mocked, not live availability assurance |
+| Protected deployment identity and existing credential with Deployments write only added | ISO A.5.2 responsibilities and A.5.15 access control; DORA Article 9 | Namespace Role/RoleBinding, service sandbox, reviewed token permission; GitHub permission installation still requires operator verification |
+| Durable outbox, correlation key, sanitized statuses and separate reporting failures | ISO 7.5 records and A.8.15 logging; DORA Articles 6 and 8 traceability/identification | Protected state, exact deployment ID, CI URL, status timestamps and reporting outcome; local files/GitHub records are mutable, not immutable audit archives |
+
+Ownership remains with the operator for failed releases, rate limits, credential
+rotation, ambiguous reporting writes and retention. Reports aid risk assessment
+and treatment follow-up (ISO 6.1.2/6.1.3), but do not accept risk or approve
+exceptions. Trivy fixable CRITICAL findings remain mandatory blockers; Grype
+remains informational and exceptions cannot override the Trivy policy. A GitHub
+reporting error neither waives a gate nor triggers a healthy-workload rollback.
+Live GitHub Deployments feedback is pending Ubuntu validation; no certification
+or full DORA compliance is claimed.

@@ -16,8 +16,12 @@ rules:
     resources: [pods]
     verbs: [get, list]
   - apiGroups: [""]
-    resources: [services, services/proxy]
+    resources: [services]
     resourceNames: [securequote]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [services/proxy]
+    resourceNames: ["securequote:http"]
     verbs: [get]
 ---
 apiVersion: rbac.authorization.k8s.io/v1

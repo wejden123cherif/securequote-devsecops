@@ -277,3 +277,97 @@ and [sanitized diagnostic codes](../k8s/kyverno/README.md#diagnostic-codes).
 Updating the protected installed copy still requires the existing approval and
 check-only procedure; do not delete deployment state or bypass gates. No commit
 or push was performed.
+
+## Named Service proxy health fix — 2026-12-30
+
+The operator reported a successful approved-image update and two healthy ready
+replicas/EndpointSlice endpoints, followed by an unqualified Service proxy
+`ServiceUnavailable` response. The explicit `securequote:http` request was denied
+by the earlier bare-name RBAC grant. These live findings were supplied by the
+operator and have not been independently replayed during this implementation.
+
+The agent now uses the explicit named-port proxy and validates the Service's
+`http` TCP port/target 8000. RBAC separates `get services` on `securequote` from
+`get services/proxy` on `securequote:http`. Exact authorization checks run before
+release selection/recovery/mutation, without adding wildcard, EndpointSlice,
+Secret or cluster-admin grants. RoleBinding identity is unchanged.
+
+Health retries apply only to Kubernetes `ServiceUnavailable`: four attempts,
+1/2/4-second delays, 5-second request timeout and 10-second process limit per
+attempt. Authorization/other errors, malformed or unhealthy responses and any
+replica/digest/ownership/hardening/Service mismatch fail immediately. The exact
+healthy body and final Deployment UID/generation check remain mandatory. Retry
+exhaustion preserves failure tracking and the original freshly verified rollback.
+
+| Check | Actual result |
+| --- | --- |
+| Focused CD/admission suite | **165 passed** in **9.34 seconds**. An initial new command-argument assertion counted five trailing arguments instead of four; it was corrected before the passing run. |
+| Full Pytest suite | **472 passed**, 0 failures/errors/skips, **103.71 seconds** on Windows/Python 3.12.10. Includes **23 additional cases** over the prior 449-test suite. |
+| Regression coverage | Exact named-port URL and RBAC, authorization denial before API selection/mutation, bounded transient retries/success/exhaustion, immediate auth/other failures, timeout and exact health JSON, port/protocol mismatch, final generation drift, verified rollback and failed-release retention. |
+| RBAC schema | Both Role and RoleBinding passed the official Kubernetes **v1.37.0** reference schema. Not proof of actual server authorization. |
+| Scope preservation | AST comparison with HEAD confirms changes are limited to named health constants and Kubernetes initialization/identity/health methods. Cosign verification, signature payload validation, Kyverno, CI release eligibility, failure/recovery and rollback implementations are unchanged. CI, image/app manifests, admission policies, Systemd units and dependencies are unchanged. |
+| Other checks | Actionlint **1.7.12**, `pip check`, governance-document check, **13 Bash blocks**, embedded Python syntax, local documentation links and whitespace checks passed. Guide commands were parsed, not executed. |
+| Evidence isolation | Existing security/governance reports and simulated CI command destinations unchanged. |
+| Live operations | **NOT EXECUTED**: no installed-agent update, RBAC apply, cluster health request, deployment, state deletion/edit, service/timer operation, commit or push. |
+
+Ignored evidence: `reports/service-health-validation/validation.json`, `junit.xml`,
+`pytest.log`, check logs and command-file sentinels. Use the reviewed Ubuntu
+[update/RBAC/health instructions](../deployment/README.md#update-the-installed-agent-and-reviewed-rbac-on-ubuntu).
+They distinguish administrator RBAC application from deployment-identity health
+requests. Keep the timer disabled during review, preserve all deployment state
+and use the existing explicitly approved retry procedure for a failed release.
+
+## Final CD integration and GitHub deployment feedback — 2026-12-30
+
+The explicit named-port health fix above is retained. The operator additionally
+reported 11 passing live Kyverno admission cases, release/signature verification,
+an updated Deployment and two ready replicas before the proxy failure. Those
+observations are operator-supplied, not independently replayed during this change.
+
+`scripts/deploy.py` now uses the official GitHub Deployments/statuses APIs with
+the existing Systemd credential. Deployments read/write is the sole added token
+permission; Actions/Contents/Metadata remain read. Exact approved commit/image/run
+metadata, `minikube`, lifecycle states and public Actions URLs form the outbound
+allowlist. No raw logs, credentials or internal Kubernetes addresses are posted.
+The protected outbox records IDs and status intent atomically with deployment
+state. It reconciles lost responses, defers rate-limited requests and holds
+unresolvable POSTs for review. Reporting failures remain separate from actual
+deployment results; they cannot cause healthy-workload rollback or redeployment.
+
+| Check | Actual result |
+| --- | --- |
+| Focused CD/admission suite | **208 passed** in **16.23 seconds**. |
+| Full Pytest suite | **515 passed**, 0 failures/errors/skips, **65.21 seconds**, Windows/Python 3.12.10. **43 additional cases** over the preceding 472-test health suite. |
+| Reporting coverage | Exact SHA/environment/payload, pending/in_progress/success/failure/error, health before success, reviewed-retry ID reuse, restart deduplication, lost create/status responses, ambiguous-write holds, API errors/429/403 cooldowns, request budget, sanitized metadata, remote record mismatch, check-only no writes, interrupted rollout recovery, verified rollback and unchanged signature rejection. |
+| Configuration | Role/RoleBinding passed the cached official Kubernetes **v1.37.0** reference schema; exact Service/proxy grant consistency is also regression-tested. |
+| Governance | **PASS**, 18 policies, 22 controls, 16 risks, no warnings; generated catalog tables unchanged and `governance_docs --check` passed. No operational status was promoted from mocked tests. |
+| Other validation | Actionlint **1.7.12**, `pip check`, **22 Bash blocks**, embedded Python syntax, local documentation links and `git diff --check` passed. Guide commands were parsed, not run. |
+| Preservation | CI workflow, application, dependencies, Docker/Compose, all `k8s/` files, scanners/gates/exceptions and Systemd units unchanged. AST comparisons confirm pure trust helpers, release approval, Cosign/admission commands and artifact/registry handling unchanged; API read-rate handling and deployment reporting are deliberate additions. Existing security/governance evidence hashes and simulated CI command-file sentinels unchanged. |
+| Live operations | **NOT RUN**: GitHub Deployment API writes, VM health requests, installed-agent upgrade, RBAC apply, service/timer changes or actual CD rollout. No commit/push or state deletion/edit. |
+
+An early new assertion expected the first sanitized exception code even after
+later reconciliation correctly changed it to the ambiguous-write review code;
+the assertion was corrected. The initial temporary audit harness also compared
+the intentionally changed CLI error handler as if it were unchanged; its trust
+helper scope was corrected and the configuration checks rerun. The full passing
+test result above is from the actual complete suite, not an inferred CI outcome.
+
+Ignored local evidence: `reports/cd-feedback-validation/validation.json`,
+`junit.xml`, `pytest.log`, `focused-junit.xml`, `governance.json`, check logs and
+command-file sentinels. Reproduce substantive checks from the project root:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider
+.\.venv\ci-bin\actionlint.exe .github/workflows/devsecops.yml
+.\.venv\Scripts\python.exe -m scripts.validate_governance --output reports/cd-feedback-validation/governance.json
+.\.venv\Scripts\python.exe -m scripts.governance_docs --check
+.\.venv\Scripts\python.exe -m pip check
+git diff --check
+```
+
+The [Ubuntu maintenance and feedback verification sequence](../deployment/README.md#final-integration-upgrade-and-feedback-verification)
+includes reviewed pulling, exact RBAC, protected installation, deployment-identity
+health, check-only, one authorized run, exact GitHub deployment-ID inspection and
+separate timer approval. It preserves certificates/credentials/state and includes
+the Windows-to-main automatic CD demonstration. No new token, runner, cloud
+service, vulnerability suppression or publication permission is introduced.

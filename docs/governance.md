@@ -8,9 +8,12 @@ inventory, privacy assessment, service dependencies and legal applicability revi
 
 The boundary is this repository, GitHub-hosted CI, local Docker/Compose and
 eligible GHCR/Sigstore delivery. External package/tool publishers and cloud
-services are dependencies, not controlled organizations. Kubernetes, Kyverno,
-Falco, Terraform, Checkov, Grafana and an S3-compatible archive were **not found**
-in the repository audit on 2026-12-29. They are planned gaps, not operating controls.
+services are dependencies, not controlled organizations. The 2026-12-29 audit
+predated the Kubernetes, Kyverno and local-CD additions. Those files now exist;
+the catalog retains its original NOT_RUN verification boundary until reviewed
+operational evidence is assessed. Falco, Terraform, Checkov, Grafana and an
+S3-compatible archive were not found locally. Live VM monitoring is operator
+context, not an audited control in this repository.
 
 ## Repository audit and evidence provenance
 
@@ -23,7 +26,8 @@ in the repository audit on 2026-12-29. They are planned gaps, not operating cont
 | Exception handling | Two pending Grype Perl candidates and lifecycle evaluation/tests | Original historical context retained; no approval or fresh advisory assertion |
 | Local evidence | Existing `reports/application`, `reports/secrets`, `reports/static`, partial `reports/container`, `reports/phase4a-inputs`, demo/reporting-validation directories | Mixed historical/local snapshots, not a complete current hosted run; aggregation must verify context and inventory |
 | Governance catalogs and reporting | Added in this phase with local regression tests | New hosted reporting job has not run; see actual validation record |
-| Kubernetes, admission, runtime sensor, IaC, dashboard, external archive | No corresponding configurations or implementations found | Planned / NOT_RUN; no provisioned files or actual archives to validate |
+| Kubernetes, admission and local CD | Namespace manifests, Kyverno policies, protected polling agent and GitHub Deployments outbox now present | Offline regression tests; operator-reported admission/rollout results, not independently replayed |
+| Runtime sensor, IaC, dashboard, external archive | No corresponding local implementation found | Planned / NOT_RUN |
 
 Earlier hosted pipeline success is project-owner context, not independently
 retrieved evidence for this change. The deliberately pinned demonstration
@@ -37,7 +41,8 @@ reports. Integrity means preserving code, policy decisions and the association
 between scanned and delivered images. Availability means detecting broken API
 behavior and constraining runtime resources; this project has no availability
 SLA or recovery-time measurement. Authenticity means verifying the expected
-workflow identity on an immutable image digest; admission verification is absent.
+workflow identity on an immutable image digest; the later CD agent also requires
+Kyverno admission canaries. Actual enforcement needs separately reviewed live evidence.
 
 Technical security implements mechanisms. Governance defines who decides,
 what is required and when it is reviewed. Risk management connects threats,
@@ -111,6 +116,16 @@ days and the image archive for one day. Checksums detect byte changes but are
 not independent authenticity or immutability. See [retention](evidence-retention.md),
 [report operation](continuous-compliance.md), [incident response](incident-response.md)
 and [selected mapping and references](compliance.md).
+
+The local CD feedback loop is separate from that CI compliance job. The agent
+owns namespace-limited rollout verification and a durable GitHub Deployments
+outbox; the operator owns credential permissions, installation review, unresolved
+reporting errors and evidence retention. Exact run/commit/image/deployment IDs
+link CI authorization to observed runtime outcomes and improve accountability.
+GitHub status reporting is implemented and mock-tested; live delivery is NOT_RUN
+for this change. CI success cannot stand in for rollout/health success, and an API
+outage cannot rewrite a local deployment outcome. These are traceability aids,
+not independent approval, operating-effectiveness assurance or certification.
 
 ## Interview discussion prompts
 

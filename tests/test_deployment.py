@@ -49,6 +49,7 @@ class FakeAPI:
         self.runs, self.artifacts, self.archives, self.manifests = {}, {}, {}, {}
         self.failed_job = False
         self.calls = []
+        self.deployments, self.statuses, self.posts = {}, {}, []
         self.add(run())
 
     def add(self, source):
@@ -79,6 +80,8 @@ class FakeAPI:
 
     def api(self, path):
         self.calls.append(path)
+        if re.fullmatch(r"/deployments/\d+", path):
+            return deepcopy(self.deployments[int(path.rsplit("/", 1)[1])])
         if path == "":
             return {"id": 123, "full_name": cd.REPOSITORY, "default_branch": "main", "archived": False}
         if path == "/actions/workflows/456":
@@ -92,6 +95,23 @@ class FakeAPI:
         if path.startswith("/compare/"):
             return {"status": "ahead"}
         raise AssertionError(path)
+
+    def deployment_rows(self, path):
+        if path.startswith("/deployments?"):
+            return deepcopy(list(self.deployments.values()))
+        return deepcopy(self.statuses.get(int(path.split("/")[2]), []))
+
+    def deployment_post(self, path, body):
+        self.posts.append((path, deepcopy(body)))
+        if path == "/deployments":
+            identifier = len(self.deployments) + 1
+            row = {"id": identifier, "sha": body["ref"], **deepcopy(body)}
+            self.deployments[identifier] = row
+        else:
+            rows = self.statuses.setdefault(int(path.split("/")[2]), [])
+            row = {"id": len(rows) + 1, **deepcopy(body)}
+            rows.append(row)
+        return deepcopy(row)
 
     def pages(self, path, key):
         identifier = int(path.split("/")[3])
@@ -167,6 +187,346 @@ def test_success_and_duplicate_release(setup):
     assert agent.tick()["status"] == "ALREADY_DEPLOYED" and len(kube.writes) == 1
     assert original == (config.manifests / "deployment.yaml").read_bytes()
     assert len(list((config.state_dir / "evidence").glob("*.json"))) == 2
+
+
+def test_github_deployment_lifecycle_and_restart_deduplication(setup):
+    config, api, kube, agent = setup
+    result = agent.tick()
+    record = api.deployments[1]
+    assert record["ref"] == record["sha"] == api.head
+    assert record["environment"] == "minikube" and record["auto_merge"] is False
+    assert record["required_contexts"] == []  # Agent checks exact attempt-specific jobs.
+    assert record["payload"]["image"] == result["release"]["image"]
+    assert record["payload"]["workflow_url"] == f"https://github.com/{cd.REPOSITORY}/actions/runs/1001"
+    assert [s["state"] for s in api.statuses[1]] == ["pending", "in_progress", "success"]
+    assert all(s["auto_inactive"] is False for s in api.statuses[1])
+    before = deepcopy(api.posts)
+    restarted = cd.Agent(config, api, kube)
+    assert restarted.tick()["status"] == "ALREADY_DEPLOYED"
+    assert api.posts == before and len(kube.writes) == 1
+    report = result["github_deployments"][0]
+    assert report["deployment_id"] == 1 and report["reporting_status"] == "DELIVERED"
+    assert report["desired_state"] == "success" and report["error"] is None
+
+
+def test_github_failed_rollout_remains_failure_after_verified_rollback(setup):
+    _, api, kube, agent = setup
+    previous = prepare_previous(api, kube, agent)
+    release = agent.approve(1001, require_head=True)
+    kube.failed_images.add(release["image"])
+    result = agent.tick()
+    assert result["status"] == "FAILED" and result["rollback_status"] == "SUCCEEDED"
+    assert agent.state["last_success"] == previous and agent.state["failed"] == release
+    assert [s["state"] for s in api.statuses[1]] == ["pending", "in_progress", "failure"]
+    assert "success" not in [s["state"] for s in api.statuses[1]]
+
+
+def test_github_admission_preflight_error_is_not_deployment_success(setup):
+    _, api, kube, agent = setup
+    kube.enforce = False
+    with pytest.raises(cd.DeploymentError, match="KYVERNO_ENFORCEMENT_NOT_PROVEN"):
+        agent.tick()
+    assert not kube.writes
+    assert [s["state"] for s in api.statuses[1]] == ["pending", "error"]
+
+
+@pytest.mark.parametrize("mode", ["read", "create", "status"])
+def test_reporting_outage_never_rolls_back_or_redeploys_healthy_app(setup, monkeypatch, mode):
+    config, api, kube, agent = setup
+    original_rows, original_post = api.deployment_rows, api.deployment_post
+    def rows(path):
+        if mode == "read":
+            raise cd.DeploymentError("NETWORK_UNAVAILABLE")
+        return original_rows(path)
+    def post(path, body):
+        if (mode == "create" and path == "/deployments") or (mode == "status" and path.endswith("/statuses")):
+            raise cd.ReportingRejected(429, {})
+        return original_post(path, body)
+    monkeypatch.setattr(api, "deployment_rows", rows)
+    monkeypatch.setattr(api, "deployment_post", post)
+    result = agent.tick()
+    assert result["status"] == "DEPLOYED" and result["health"] == "PASS"
+    assert result["github_deployments"][0]["reporting_status"] == "PENDING"
+    assert len(kube.writes) == 1 and not agent.state.get("failed") and not agent.state.get("pending")
+    monkeypatch.setattr(api, "deployment_rows", original_rows)
+    monkeypatch.setattr(api, "deployment_post", original_post)
+    for entry in agent.state["github_deployments"].values(): entry.pop("retry_at", None)
+    agent.save()
+    result = cd.Agent(config, api, kube).tick()
+    assert result["status"] == "ALREADY_DEPLOYED" and len(kube.writes) == 1
+    assert result["github_deployments"][0]["reporting_status"] == "DELIVERED"
+    assert len(api.deployments) == 1
+
+
+@pytest.mark.parametrize("path_suffix", ["create", "status"])
+def test_lost_post_response_recovers_remote_record_without_duplicate(setup, monkeypatch, path_suffix):
+    config, api, kube, agent = setup
+    original = api.deployment_post
+    lost = []
+    def post(path, body):
+        result = original(path, body)
+        if not lost and ((path_suffix == "create" and path == "/deployments") or
+                         (path_suffix == "status" and path.endswith("/statuses"))):
+            lost.append(True)
+            raise cd.DeploymentError("REPORT_WRITE_UNCERTAIN")
+        return result
+    monkeypatch.setattr(api, "deployment_post", post)
+    assert agent.tick()["status"] == "DEPLOYED"
+    result = cd.Agent(config, api, kube).tick()
+    assert result["github_deployments"][0]["reporting_status"] == "DELIVERED"
+    assert len(api.deployments) == 1
+    assert [s["state"] for s in api.statuses[1]] == ["pending", "in_progress", "success"]
+    assert len(kube.writes) == 1
+
+
+def test_ambiguous_create_without_visible_record_holds_reporting_only(setup, monkeypatch):
+    _, api, kube, agent = setup
+    calls = []
+    def lost(path, body):
+        calls.append(path)
+        raise cd.DeploymentError("REPORT_WRITE_UNCERTAIN")
+    monkeypatch.setattr(api, "deployment_post", lost)
+    assert agent.tick()["status"] == "DEPLOYED"
+    result = agent.tick()
+    assert result["status"] == "ALREADY_DEPLOYED" and len(kube.writes) == 1
+    assert calls == ["/deployments"] and not api.deployments
+    assert result["github_deployments"][0]["error"] == "REPORT_CREATE_UNCERTAIN_REQUIRES_REVIEW"
+
+
+def test_reporting_retries_honor_rate_limit_without_sleep_or_deploy_retry(setup, monkeypatch):
+    _, api, kube, agent = setup
+    clock = [1000.0]
+    monkeypatch.setattr(cd.time, "time", lambda: clock[0])
+    original = api.deployment_post
+    attempts = []
+    def limited(path, body):
+        attempts.append(path)
+        raise cd.ReportingRejected(429, {"Retry-After": "120", "X-RateLimit-Reset": "1180"})
+    monkeypatch.setattr(api, "deployment_post", limited)
+    assert agent.tick()["status"] == "DEPLOYED"
+    clock[0] = 1179
+    assert agent.tick()["status"] == "ALREADY_DEPLOYED" and attempts == ["/deployments"]
+    clock[0] = 1180
+    monkeypatch.setattr(api, "deployment_post", original)
+    assert agent.tick()["github_deployments"][0]["reporting_status"] == "DELIVERED"
+    assert len(kube.writes) == 1
+
+
+def test_check_only_never_flushes_existing_outbox_or_creates_records(setup):
+    config, api, kube, agent = setup
+    release = agent.approve(1001, require_head=True)
+    agent.reporter.queue(release, "pending")
+    before = agent.path.read_bytes()
+    assert agent.tick(check_only=True)["status"] == "READY_FOR_REVIEW"
+    assert agent.path.read_bytes() == before and not api.posts and not kube.writes
+    assert not cd.Agent(config, api, kube).tick(check_only=True)["github_deployments"][0]["deployment_id"]
+
+
+def test_interrupted_mutation_recovers_health_before_reporting_success(setup):
+    config, api, kube, agent = setup
+    release = agent.approve(1001, require_head=True)
+    document = cd.render(config, release, kube.live)
+    agent.state.update(highwater=release, pending={"release": release, "previous": None, "deployment_uid": "deployment-id"})
+    agent.reporter.queue(release, "pending")
+    agent.reporter.queue(release, "in_progress")
+    kube.k("replace", "-f", "-", body=document)
+    result = cd.Agent(config, api, kube).tick()
+    assert result["status"] == "RECOVERED" and result["health"] == "PASS"
+    assert len(kube.writes) == 1 and [s["state"] for s in api.statuses[1]] == ["pending", "in_progress", "success"]
+
+
+def test_outgoing_reporting_is_allowlisted_and_sanitizes_arbitrary_errors(setup, monkeypatch):
+    _, api, kube, agent = setup
+    def fail(path, body):
+        raise RuntimeError("private-token https://10.0.0.1:8443 PRIVATE-RAW-LOG")
+    monkeypatch.setattr(api, "deployment_post", fail)
+    result = agent.tick()
+    assert result["status"] == "DEPLOYED" and len(kube.writes) == 1
+    assert result["github_deployments"][0]["error"] == "REPORT_CREATE_UNCERTAIN_REQUIRES_REVIEW"
+    assert not any(word in json.dumps(result) for word in ("private-token", "10.0.0.1", "PRIVATE-RAW-LOG"))
+    entry = next(iter(agent.state["github_deployments"].values()))
+    payload = agent.reporter.payload(agent.reporter.key(result["release"]), entry)
+    assert set(payload) == {"agent", "key", "commit", "run_id", "run_attempt", "image", "timestamp", "workflow_url"}
+
+
+@pytest.mark.parametrize("field,value", [("sha", "d" * 40), ("environment", "production"), ("ref", "main"), ("payload", {})])
+def test_remote_deployment_id_cannot_be_rebound(setup, field, value):
+    _, api, _, agent = setup
+    release = agent.tick()["release"]
+    entry = agent.reporter.entry(release)
+    agent.reporter.queue(release, "error")
+    api.deployments[1][field] = value
+    agent.reporter.flush()
+    assert entry["error"] == "REPORT_RECORD_MISMATCH"
+    assert api.statuses[1][-1]["state"] == "success"
+
+
+@pytest.mark.parametrize("status", [401, 403, 422, 429, 500, 503])
+def test_deployment_post_is_single_attempt_and_sanitized(monkeypatch, status):
+    from urllib.error import HTTPError
+    api = cd.GitHub("synthetic-credential")
+    calls = []
+    def fail(request, timeout):
+        calls.append(request)
+        raise HTTPError(request.full_url, status, "PRIVATE-RAW-LOG", {"Retry-After": "120"}, None)
+    monkeypatch.setattr(api.opener, "open", fail)
+    with pytest.raises(cd.DeploymentError) as caught:
+        api.deployment_post("/deployments", {"ref": "c" * 40})
+    assert len(calls) == 1 and "PRIVATE" not in str(caught.value)
+    assert calls[0].get_method() == "POST" and calls[0].full_url == f"https://api.github.com/repos/{cd.REPOSITORY}/deployments"
+    assert isinstance(caught.value, cd.ReportingRejected) == (status < 500)
+
+
+@pytest.mark.parametrize("path", ["https://attacker.invalid", "/issues", "/deployments/../statuses", "/deployments/0/statuses"])
+def test_deployment_writes_cannot_target_other_api_paths(path):
+    with pytest.raises(cd.DeploymentError, match="INVALID_DEPLOYMENT_PATH"):
+        cd.GitHub("synthetic-credential").deployment_post(path, {})
+
+
+def test_success_is_not_queued_until_runtime_health_validation(setup, monkeypatch):
+    _, api, kube, agent = setup
+    original = kube.healthy
+    def healthy(release, wait=False):
+        assert all(row["state"] != "success" for row in api.statuses[1])
+        assert agent.reporter.entry(release)["events"][-1]["state"] == "in_progress"
+        original(release, wait=wait)
+    monkeypatch.setattr(kube, "healthy", healthy)
+    assert agent.tick()["status"] == "DEPLOYED"
+    assert api.statuses[1][-1]["state"] == "success"
+
+
+def test_reporting_outage_does_not_mask_failed_deployment(setup, monkeypatch):
+    _, api, kube, agent = setup
+    kube.reject = True
+    def unavailable(path):
+        raise cd.DeploymentError("NETWORK_UNAVAILABLE")
+    monkeypatch.setattr(api, "deployment_rows", unavailable)
+    result = agent.tick()
+    assert result["status"] == "FAILED" and result["error"] == "ADMISSION_REJECTED"
+    assert agent.state["failed"] and result["github_deployments"][0]["desired_state"] == "failure"
+    assert result["github_deployments"][0]["reporting_status"] == "PENDING"
+
+
+def test_explicit_reviewed_retry_reuses_record_and_appends_lifecycle(setup):
+    _, api, kube, agent = setup
+    kube.reject = True
+    assert agent.tick()["status"] == "FAILED"
+    before = deepcopy(api.posts)
+    with pytest.raises(cd.DeploymentError, match="FAILED_RELEASE_REQUIRES_REVIEW"):
+        agent.tick()
+    assert api.posts == before
+    kube.reject = False
+    assert agent.tick(retry_failed=True)["status"] == "DEPLOYED"
+    assert len(api.deployments) == 1
+    assert [s["state"] for s in api.statuses[1]] == ["pending", "in_progress", "failure", "pending", "in_progress", "success"]
+
+
+def test_reporting_cannot_advance_main_between_final_check_and_mutation(setup, monkeypatch):
+    _, api, kube, agent = setup
+    original = api.deployment_post
+    def advance(path, body):
+        result = original(path, body)
+        if body.get("state") == "in_progress": api.head = "e" * 40
+        return result
+    monkeypatch.setattr(api, "deployment_post", advance)
+    with pytest.raises(cd.DeploymentError, match="RELEASE_ADVANCED_DURING_CHECKS"):
+        agent.tick()
+    assert not kube.writes and not agent.state.get("pending")
+    assert api.statuses[1][-1]["state"] == "error"
+
+
+def test_successful_reporting_retries_even_when_main_has_no_eligible_release(setup, monkeypatch):
+    _, api, kube, agent = setup
+    original = api.deployment_rows
+    def unavailable(path): raise cd.DeploymentError("NETWORK_UNAVAILABLE")
+    monkeypatch.setattr(api, "deployment_rows", unavailable)
+    assert agent.tick()["status"] == "DEPLOYED"
+    api.head = "e" * 40
+    monkeypatch.setattr(api, "deployment_rows", original)
+    result = agent.tick()
+    assert result["status"] == "NO_ELIGIBLE_RELEASE" and len(kube.writes) == 1
+    assert result["github_deployments"][0]["reporting_status"] == "DELIVERED"
+
+
+def test_error_evidence_after_lock_release_does_not_retry_reporting(setup, monkeypatch):
+    _, api, _, agent = setup
+    release = agent.approve(1001, require_head=True)
+    agent.reporter.queue(release, "pending")
+    def forbidden(): pytest.fail("Reporting must remain inside the deployment lock")
+    monkeypatch.setattr(agent.reporter, "flush", forbidden)
+    assert agent.evidence("ERROR", release, flush_reporting=False)["status"] == "ERROR"
+    assert not api.posts
+
+
+def test_reporting_budget_defers_without_consuming_create_intent(setup, monkeypatch):
+    _, api, _, agent = setup
+    release = agent.approve(1001, require_head=True)
+    agent.reporter.queue(release, "pending")
+    agent.reporter.deadline = 1
+    monkeypatch.setattr(cd.time, "monotonic", lambda: 2)
+    agent.reporter.flush()
+    assert not api.posts and agent.reporter.entry(release)["creation"] == "ready"
+    agent.reporter.deadline = 3
+    agent.reporter.flush()
+    assert len(api.deployments) == 1
+
+
+@pytest.mark.parametrize("status,headers", [(429, {"Retry-After": "120"}),
+    (403, {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "2000"})])
+def test_read_rate_limits_do_not_retry_immediately(monkeypatch, status, headers):
+    from urllib.error import HTTPError
+    api = cd.GitHub("synthetic-credential")
+    attempts = []
+    monkeypatch.setattr(cd.time, "time", lambda: 1000)
+    def limited(request, timeout):
+        attempts.append(request)
+        raise HTTPError(request.full_url, status, "PRIVATE-RAW-LOG", headers, None)
+    monkeypatch.setattr(api.opener, "open", limited)
+    with pytest.raises(cd.ReportingRejected) as caught:
+        api.deployment_rows("/deployments")
+    assert len(attempts) == 1 and caught.value.retry_at > 1060
+
+
+def test_status_timeout_without_remote_match_is_not_reposted(setup, monkeypatch):
+    _, api, kube, agent = setup
+    original = api.deployment_post
+    attempts = []
+    def lost(path, body):
+        if path.endswith("/statuses"):
+            attempts.append(path)
+            raise cd.DeploymentError("REPORT_WRITE_UNCERTAIN")
+        return original(path, body)
+    monkeypatch.setattr(api, "deployment_post", lost)
+    assert agent.tick()["status"] == "DEPLOYED"
+    result = agent.tick()
+    assert result["status"] == "ALREADY_DEPLOYED" and len(kube.writes) == 1
+    assert len(attempts) == 1 and len(api.deployments) == 1
+    assert result["github_deployments"][0]["error"] == "REPORT_STATUS_UNCERTAIN_REQUIRES_REVIEW"
+
+
+@pytest.mark.parametrize("fault", ["failed-ci", "failed-signature", "stale"])
+def test_ineligible_release_cannot_create_github_deployment(setup, fault):
+    _, api, kube, agent = setup
+    if fault == "failed-ci": api.failed_job = True
+    elif fault == "failed-signature": kube.signature_failed = True
+    else: api.runs[1001]["created_at"] = (datetime.now(timezone.utc) - timedelta(days=8)).isoformat()
+    with pytest.raises(cd.DeploymentError): agent.tick()
+    assert not api.posts and not kube.writes and not agent.state.get("github_deployments")
+
+
+@pytest.mark.parametrize("transport", ["timeout", "invalid-json", "wrong-status"])
+def test_post_transport_or_malformed_response_is_uncertain(monkeypatch, transport):
+    api = cd.GitHub("synthetic-credential")
+    calls = []
+    @contextmanager
+    def response(request, timeout):
+        calls.append(request)
+        if transport == "timeout": raise TimeoutError("PRIVATE-RAW-LOG")
+        yield SimpleNamespace(status=201 if transport == "invalid-json" else 202, read=lambda size: b'{bad-json')
+    monkeypatch.setattr(api.opener, "open", response)
+    with pytest.raises(cd.DeploymentError, match="REPORT_WRITE_UNCERTAIN"):
+        api.deployment_post("/deployments", {})
+    assert len(calls) == 1
 
 
 @pytest.mark.parametrize("value", [None, "", cd.REGISTRY + ":latest", cd.REGISTRY + "@sha256:abc",
@@ -475,7 +835,7 @@ def test_release_artifact_accepts_both_verified_reference_forms(setup, reference
     assert agent.approve(1001, require_head=True)["image"] == image
 
 
-@pytest.mark.parametrize("fault", [None, "ready", "runtime-digest", "health", "privileged", "other-owner"])
+@pytest.mark.parametrize("fault", [None, "ready", "runtime-digest", "health", "privileged", "other-owner", "port-name", "protocol", "deployment-drift"])
 def test_real_runtime_validator(setup, monkeypatch, fault):
     config, _, fake, agent = setup
     release = agent.approve(1001, require_head=True)
@@ -493,15 +853,117 @@ def test_real_runtime_validator(setup, monkeypatch, fault):
     elif fault == "privileged": pods[0]["spec"]["containers"][0]["securityContext"]["privileged"] = True
     elif fault == "other-owner": pods[0]["metadata"]["ownerReferences"][0]["uid"] = "other-deployment"
     service = yaml.safe_load((ROOT / "k8s/service.yaml").read_text())
+    if fault == "port-name": service["spec"]["ports"][0]["name"] = "other"
+    if fault == "protocol": service["spec"]["ports"][0]["protocol"] = "UDP"
     kube = cd.Kubernetes(config)
     def get(resource, name=None):
         return deepcopy({"deployment": live, "replicasets": {"items": [rs]}, "pods": {"items": pods}, "service": service}[resource])
     monkeypatch.setattr(kube, "get", get)
-    monkeypatch.setattr(kube, "k", lambda *args, **kwargs: SimpleNamespace(stdout=json.dumps({"status": "unhealthy" if fault == "health" else "healthy"})))
+    calls = []
+    def proxy(*args, **kwargs):
+        calls.append(args)
+        assert args == ("get", "--raw", cd.HEALTH_PROXY_PATH, "--request-timeout=5s")
+        if fault == "deployment-drift": live["metadata"]["generation"] += 1
+        return subprocess.CompletedProcess([], 0, json.dumps({"status": "unhealthy" if fault == "health" else "healthy"}), "")
+    monkeypatch.setattr(kube, "k", proxy)
     if fault:
         with pytest.raises(cd.DeploymentError): kube.healthy(release)
     else:
         kube.healthy(release)
+    assert len(calls) == (1 if fault in {None, "health", "deployment-drift"} else 0)
+
+
+@pytest.mark.parametrize("transient_count", [0, 1, 3])
+def test_named_service_proxy_health_retries_only_until_success(setup, transient_count):
+    config, _, _, _ = setup
+    calls, delays = [], []
+    def runner(args, **kwargs):
+        calls.append(args)
+        assert args[-4:] == ["get", "--raw", "/api/v1/namespaces/securequote/services/securequote:http/proxy/health", "--request-timeout=5s"]
+        assert kwargs["timeout"] == 10
+        if len(calls) <= transient_count:
+            return subprocess.CompletedProcess(args, 1, "", "Error from server (ServiceUnavailable): no endpoints available")
+        return subprocess.CompletedProcess(args, 0, '{"status":"healthy"}', "")
+    cd.Kubernetes(config, runner=runner, sleep=delays.append).service_health()
+    assert len(calls) == transient_count + 1 and delays == [1, 2, 4][:transient_count]
+
+
+def test_service_proxy_transient_failures_are_bounded_and_sanitized(setup):
+    config, _, _, _ = setup
+    calls, delays = [], []
+    def runner(args, **kwargs):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 1, "", "Error from server (ServiceUnavailable): PRIVATE-ENDPOINT-DATA")
+    with pytest.raises(cd.DeploymentError, match="^HEALTH_PROXY_UNAVAILABLE$") as caught:
+        cd.Kubernetes(config, runner=runner, sleep=delays.append).service_health()
+    assert len(calls) == 4 and delays == [1, 2, 4]
+    assert "PRIVATE" not in str(caught.value)
+
+
+@pytest.mark.parametrize("message,code", [
+    ("Error from server (Forbidden): PRIVATE-CREDENTIAL", "HEALTH_PROXY_FORBIDDEN"),
+    ("Error from server (Unauthorized): PRIVATE-CREDENTIAL", "HEALTH_PROXY_UNAUTHORIZED"),
+    ("Error from server (NotFound): PRIVATE-RESOURCE", "HEALTH_PROXY_REQUEST_FAILED"),
+    ("Error from server (Forbidden): (ServiceUnavailable)", "HEALTH_PROXY_FORBIDDEN"),
+    ("connection refused PRIVATE-HOST", "HEALTH_PROXY_REQUEST_FAILED"),
+])
+def test_permanent_proxy_errors_fail_without_retry(setup, message, code):
+    config, _, _, _ = setup
+    calls, delays = [], []
+    def runner(args, **kwargs):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 1, "", message)
+    with pytest.raises(cd.DeploymentError, match="^" + code + "$") as caught:
+        cd.Kubernetes(config, runner=runner, sleep=delays.append).service_health()
+    assert len(calls) == 1 and not delays and "PRIVATE" not in str(caught.value)
+
+
+@pytest.mark.parametrize("body", ["", "not-json-PRIVATE", "null", "[]", '{"status":"unhealthy"}',
+    '{"status":"healthy","extra":true}', '{"status":"healthy","status":"healthy"}'])
+def test_proxy_success_requires_exact_healthy_json_without_retry(setup, body):
+    config, _, _, _ = setup
+    calls, delays = [], []
+    def runner(args, **kwargs):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, body, "")
+    with pytest.raises(cd.DeploymentError, match="^HEALTH_CHECK_FAILED$"):
+        cd.Kubernetes(config, runner=runner, sleep=delays.append).service_health()
+    assert len(calls) == 1 and not delays
+
+
+def test_proxy_command_timeout_is_not_misclassified_as_endpoint_readiness(setup):
+    config, _, _, _ = setup
+    calls, delays = [], []
+    def runner(args, **kwargs):
+        calls.append(args)
+        raise subprocess.TimeoutExpired(args, 10, output="PRIVATE-OUTPUT")
+    with pytest.raises(cd.DeploymentError, match="^COMMAND_TIMEOUT$"):
+        cd.Kubernetes(config, runner=runner, sleep=delays.append).service_health()
+    assert len(calls) == 1 and not delays
+
+
+def test_exhausted_health_retries_preserve_verified_rollback_and_failed_tracking(setup):
+    config, api, kube, agent = setup
+    previous = prepare_previous(api, kube, agent)
+    candidate = agent.approve(1001, require_head=True)
+    calls, delays = [], []
+    def runner(args, **kwargs):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 1, "", "Error from server (ServiceUnavailable): no endpoints")
+    actual = cd.Kubernetes(config, runner=runner, sleep=delays.append)
+    original = kube.healthy
+    def healthy(release, wait=False):
+        if release == candidate:
+            actual.service_health()
+        original(release, wait=wait)
+    kube.healthy = healthy
+    result = agent.tick()
+    assert result["status"] == "FAILED" and result["error"] == "HEALTH_PROXY_UNAVAILABLE"
+    assert result["rollback_status"] == "SUCCEEDED" and cd.deployment_image(kube.live) == previous["image"]
+    assert agent.state["failed"] == candidate and agent.state["highwater"]["run_number"] == 10
+    assert kube.signatures.count(previous["run_id"]) == 2 and len(calls) == 4
+    with pytest.raises(cd.DeploymentError, match="FAILED_RELEASE_REQUIRES_REVIEW"):
+        agent.tick()
 
 
 def test_github_credential_never_follows_storage_redirect(monkeypatch):
@@ -556,10 +1018,18 @@ def test_concurrent_lock_is_nonblocking_and_released(tmp_path, monkeypatch):
 def test_rbac_and_systemd_boundaries():
     role, binding = list(yaml.safe_load_all((ROOT / "deployment/rbac.yaml").read_text()))
     assert role["metadata"]["namespace"] == binding["metadata"]["namespace"] == "securequote"
+    assert binding["roleRef"]["kind"] == "Role" and binding["roleRef"]["name"] == "securequote-deployer"
     assert binding["subjects"][0]["kind"] == "User" and binding["subjects"][0]["name"] == "securequote-deployer"
     assert all(not (set(rule["verbs"]) & {"*", "create", "delete", "patch"}) for rule in role["rules"])
     assert not any("secrets" in rule["resources"] or "pods/exec" in rule["resources"] for rule in role["rules"])
     assert role["rules"][0]["resourceNames"] == ["securequote"]
+    services = [rule for rule in role["rules"] if "services" in rule["resources"]]
+    proxy = [rule for rule in role["rules"] if "services/proxy" in rule["resources"]]
+    assert services == [{"apiGroups": [""], "resources": ["services"], "resourceNames": ["securequote"], "verbs": ["get"]}]
+    assert proxy == [{"apiGroups": [""], "resources": ["services/proxy"], "resourceNames": ["securequote:http"], "verbs": ["get"]}]
+    assert all("*" not in rule["resources"] and "*" not in rule.get("resourceNames", []) for rule in role["rules"])
+    assert {resource for rule in role["rules"] for resource in rule["resources"]} == {
+        "deployments", "replicasets", "pods", "services", "services/proxy"}
     service = (ROOT / "deployment/securequote-cd.service").read_text()
     timer = (ROOT / "deployment/securequote-cd.timer").read_text()
     for line in ("User=securequote-cd", "Type=oneshot", "ProtectSystem=strict", "ProtectHome=true", "NoNewPrivileges=true",
@@ -588,11 +1058,40 @@ def test_dedicated_kubeconfig_and_api_identity(setup, monkeypatch, fault):
     config.kubeconfig.write_text(yaml.safe_dump(data), encoding="utf-8")
     kube = cd.Kubernetes(config)
     output = {"status": {"userInfo": {"username": "securequote-deployer", "groups": ["system:masters"] if fault == "admin" else []}}}
-    monkeypatch.setattr(kube, "k", lambda *args: SimpleNamespace(stdout=json.dumps(output)))
+    calls = []
+    def command(*args, **kwargs):
+        calls.append(args)
+        return subprocess.CompletedProcess([], 0, json.dumps(output), "")
+    monkeypatch.setattr(kube, "k", command)
     if fault:
         with pytest.raises(cd.DeploymentError): kube.identity()
     else:
         kube.identity()
+        assert calls[1:] == [
+            ("auth", "can-i", "get", "services/securequote", "--quiet"),
+            ("auth", "can-i", "get", "services/securequote:http", "--subresource=proxy", "--quiet"),
+        ]
+
+
+@pytest.mark.parametrize("denied,code", [
+    ("services/securequote", "SERVICE_READ_AUTHORIZATION_REQUIRED"),
+    ("services/securequote:http", "SERVICE_PROXY_AUTHORIZATION_REQUIRED"),
+])
+def test_health_authorization_preflight_stops_before_release_or_deployment(setup, denied, code):
+    config, api, fake, agent = setup
+    config.kubeconfig.write_text(yaml.safe_dump(kubeconfig()), encoding="utf-8")
+    calls = []
+    def runner(args, **kwargs):
+        calls.append(args)
+        if "whoami" in args:
+            return subprocess.CompletedProcess(args, 0, json.dumps({"status": {"userInfo": {"username": "securequote-deployer", "groups": []}}}), "")
+        return subprocess.CompletedProcess(args, 1 if denied in args else 0, "", "PRIVATE-AUTHORIZATION-OUTPUT")
+    real = cd.Kubernetes(config, runner=runner)
+    fake.identity = real.identity
+    with pytest.raises(cd.DeploymentError, match="^" + code + "$") as caught:
+        agent.tick()
+    assert not api.calls and not fake.writes and not agent.state.get("pending")
+    assert "PRIVATE" not in str(caught.value)
 
 
 def test_external_spec_change_stops_rollback(setup, monkeypatch):

@@ -18,6 +18,8 @@ flowchart LR
     K --> Y[Required live Kyverno admission checks]
     Y --> R[Existing Deployment update and rollout verification]
     R --> E[Local structured deployment evidence]
+    E --> O[Durable reporting outbox]
+    O --> G[GitHub Deployments: minikube]
 ```
 
 ## Selection and trust boundaries
@@ -52,8 +54,9 @@ Cosign verifies the selected immutable digest against exactly:
 - Issuer: `https://token.actions.githubusercontent.com`
 
 Verification exit status and payload digest/repository are checked. No insecure,
-identity-wildcard or verification-bypass flags are used. GitHub credentials are
-read-only, file-provisioned, and never forwarded to artifact object storage or
+identity-wildcard or verification-bypass flags are used. The existing file-provisioned
+GitHub credential has Actions/Contents/Metadata read and Deployments read/write;
+no Contents write is required. It is never forwarded to artifact object storage or
 GHCR. Public GHCR uses anonymous pull tokens. Failed network/API/verification
 checks do not become an approved or clean release.
 
@@ -83,6 +86,12 @@ insecure TLS and external credential-file references are rejected. Actual API
 The namespace Role permits only updating/watching the named Deployment and
 reading scoped rollout/health data. No Secret reads, Pod exec, resource creation,
 cluster-admin, policy/webhook changes or Docker socket are required.
+Service reads are restricted to `services/securequote`; proxy GETs are separately
+restricted to `services/proxy` with resource name `securequote:http`. Before release
+selection or any update, the dedicated identity must pass exact `auth can-i`
+checks for those two grants. Neither bare proxy access nor other services/ports
+are authorized. Kubernetes RBAC restricts the proxy resource, not its URL suffix;
+the agent requests only `/health`.
 
 The agent does not install/read/change cluster-wide admission policies. It
 requires live Kyverno-specific denial of five noncompliant **dry-run updates**,
@@ -115,11 +124,21 @@ says it succeeded.
 Successful rollout requires two updated/ready/available replicas, observed
 generation, two owned ready Pods of the Deployment's ReplicaSets, exact
 container image references and observable approved runtime manifest IDs. The
-ClusterIP Service must select the expected labels on port 8000 and `/health`
-must return `{"status":"healthy"}` through the API Service proxy. A second
+ClusterIP Service must select the expected labels and expose its `http` TCP port
+8000 targeting 8000. `/health` must return exactly `{"status":"healthy"}` through
+`/api/v1/namespaces/securequote/services/securequote:http/proxy/health`. A second
 generation/UID check detects updates during validation. A runtime exposing only
 config IDs is insufficient and fails closed. This is not proof of CNI enforcement,
 external availability or true high availability on one Minikube node.
+
+Only proxy requests returning Kubernetes `ServiceUnavailable` are retried, at most
+four attempts with 1/2/4-second delays. Each has a 5-second kubectl request timeout
+and a 10-second process limit (40 seconds of process budgets plus 7 seconds of
+delays). Forbidden/Unauthorized, other errors, invalid JSON or an unhealthy body
+fail immediately. Replica, ownership, hardening, digest and Service mismatches
+are not retried or waived. Exhaustion remains a failed deployment and uses the
+original failed-release tracking and freshly verified rollback path. Healthy
+Pods/EndpointSlices alone do not replace the required application response.
 
 Failed live updates remain failed. Automatic rollback is restricted to the
 previous locally successful release still associated with the pre-update image;
@@ -131,6 +150,63 @@ recovery rather than an unsafe fallback. Interrupted intent is recovered before
 new work; a failed release requires review/explicit retry or a newer eligible run.
 
 ## Evidence, governance and limitations
+
+### GitHub feedback loop
+
+CI success authorizes consideration of a release; it does not prove Minikube
+deployment success. The local agent creates a GitHub Deployment for the exact
+approved commit SHA in environment `minikube`, with auto-merge disabled. It uses
+an empty `required_contexts` list because eligibility is already enforced using
+the exact eight attempt-specific Actions jobs, rather than legacy commit-status
+contexts. No CI gate or publication restriction is removed.
+
+`pending` means an approved release is being prepared; `in_progress` follows
+successful admission checks and precedes the final main/run recheck and update.
+`success` is queued only after mandatory rollout, two ready replicas, actual
+runtime digest and exact named-proxy health verification. An already matching
+image can go from pending to success after the same mandatory runtime checks,
+without a write. `failure` records a failed update even if verified rollback
+succeeds; `error` records a pre-update validation/execution interruption after
+reporting has begun. Failures before full release approval remain local errors,
+not GitHub records claiming an approved release. Crash recovery revalidates the
+release and live workload before success. An explicitly reviewed failed-release
+retry reuses its record and appends a new lifecycle.
+
+The protected `state.json` now includes `github_deployments`: a correlation key
+over pinned repository/workflow IDs, CI run/attempt, commit and immutable image;
+the GitHub deployment ID; creation intent; timestamped status events; delivery
+state; and sanitized reporting errors. Existing state migrates lazily without
+resetting high-water, failed/pending markers or successful-release history. Local
+evidence includes deployment IDs and a **separate** reporting outcome. Deployment
+outcome is never changed by an API outage; healthy applications are neither
+redeployed nor rolled back solely for reporting. Reports describe observations
+at their timestamps, not a continuous availability guarantee.
+
+Only allowlisted commit/run/image/timestamp/outcome metadata and the public Actions
+URL leave the VM. No internal environment URL, kubeconfig, credentials, raw logs
+or command errors are sent. The existing Systemd credential is reused; no unit,
+new secret, inbound endpoint, runner or cloud deployment service is needed.
+GitHub deployment interfaces receive these records; they do **not** add jobs to
+an already completed Actions workflow. `auto_inactive: false` avoids implicitly
+changing other deployment records.
+
+Reporting intent is saved before POST under the existing exclusive lock. Successful
+IDs/statuses are remembered across timer polls; an uncertain response is reconciled
+against the exact remote payload/status marker before any repeat write. GitHub
+documents no atomic idempotency key for these endpoints. Therefore an uncertain
+POST with no visible match is held for review, rather than blindly retried. This
+also covers a crash after saving intent but before sending. Do not clear state
+to resolve it. Definite HTTP rejection can be retried on later polls; rate-limit
+Retry-After/reset cooldowns are persisted. Each tick gives reporting a 60-second
+budget checked between requests; one bounded in-flight read may finish after it.
+Pending events carry forward. API pagination is bounded and reporting never
+replaces mandatory deployment checks. Multiple independently installed agents
+sharing an environment are unsupported; keep the single protected state/lock.
+
+Check-only runs perform no GitHub writes, outbox flushes or deployment-state
+updates. Their only output is local validation evidence; they still use the
+existing server-side admission **dry-runs**, which do not persist Kubernetes
+changes. They cannot prove the credential's write permission or live reporting.
 
 Timestamped private JSON records identify repository/workflow, CI run/attempt,
 commit, image/config/archive digests, signature result, deployment/health/rollout
@@ -154,8 +230,10 @@ containerd, kernel, Prometheus/Grafana and controller installation are user-repo
 and unverified remotely. Kyverno policy/configuration files are now prepared in
 `k8s/kyverno`; their live installation/enforcement is not verified. No Falco
 implementation was found locally.
-CI release artifacts and signatures have not been exercised through this agent
-against live GitHub/GHCR. A separate read-only public GitHub metadata request
+The operator reports live release/signature/admission and rollout success before
+the named-proxy failure. Those reports are not independent validation of this
+change. GitHub Deployment creation/status reporting has not been exercised live
+by this implementation. A separate read-only public GitHub metadata request
 confirmed the run-path format; that is not a complete release approval or deployment.
 Local tests use explicitly synthetic evidence and mocked
 network/commands; Linux locking and Systemd runtime behavior need VM validation.
@@ -168,6 +246,8 @@ automatic activation. Do not register a runner as part of this architecture.
 Primary references: [GitHub run API](https://docs.github.com/en/rest/actions/workflow-runs),
 [attempt-specific jobs](https://docs.github.com/en/rest/actions/workflow-jobs),
 [artifacts](https://docs.github.com/en/rest/actions/artifacts),
+[Deployments API](https://docs.github.com/en/rest/deployments/deployments?apiVersion=2026-03-10),
+[deployment statuses](https://docs.github.com/en/rest/deployments/statuses?apiVersion=2026-03-10),
 [Systemd 255 credentials/sandbox](https://www.freedesktop.org/software/systemd/man/255/systemd.exec.html),
 [timer behavior](https://www.freedesktop.org/software/systemd/man/255/systemd.timer.html),
 [Kubernetes RBAC](https://kubernetes.io/docs/reference/access-authn-authz/rbac/).
