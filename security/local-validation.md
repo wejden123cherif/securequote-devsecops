@@ -234,3 +234,46 @@ See [Kyverno installation and validation](../k8s/kyverno/README.md) for exact Ub
 commands and separate installation/enforcement approval checkpoints. No existing
 VulnBank, monitoring, system, CNI or Falco resources were changed. No commit or push
 was performed, and governance operating-effectiveness claims were not promoted.
+
+## Cosign payload compatibility fix — 2026-12-30
+
+The operator reported successful Ubuntu **Cosign 3.1.7** verification whose
+`critical.identity.docker-reference` contains the full approved immutable image
+reference. The earlier validator accepted only the bare repository. The fix
+accepts either **exact** form, validates the approved image argument first, and
+continues checking every signature's exact manifest digest. Malformed nested
+payloads fail with controlled errors rather than incidental attribute errors.
+Certificate subject/issuer, verification commands, CI release selection,
+mandatory security gates, Kyverno policies and Systemd/RBAC are unchanged.
+
+The admission helper now reports allowlisted error codes and fixed messages,
+with only known policy names included for negative-test failures. It distinguishes
+Cosign command failure, invalid/ambiguous JSON, payload mismatch and admission
+failures without reflecting command output, credentials, paths or exception text.
+All failures still return a nonzero exit code.
+
+| Check | Actual result |
+| --- | --- |
+| Focused CD/admission tests | **142 passed** in **10.57 seconds**. |
+| Full existing suite plus regressions | **449 passed**, 0 failures/errors/skips, **98.34 seconds** on Windows/Python 3.12.10. **54 additional cases/parameter combinations** over the prior 395-test suite. |
+| Signature regressions | Bare and full references tested in direct payload checks, archived release evidence, fresh-verification wrapper and admission helper. Wrong repository, wrong manifest/reference digest, mixed invalid entries, empty/malformed structures and unapproved image arguments rejected. Exact signer/issuer flags and failed verification exits remain covered. |
+| Diagnostic regressions | Malformed/duplicate-key JSON, payload mismatch, command timeout/unavailability, known admission denials and unknown exceptions covered. Synthetic private markers are absent from CLI reports. |
+| Change boundary | AST comparison with HEAD confirms the agent outside `validate_signature_payload()` is unchanged. Workflow, security policies, admission policies, dependencies, service/timer and RBAC unchanged. |
+| Other checks | Actionlint **1.7.12**, `pip check`, governance-document check, local documentation links and `git diff --check` passed. |
+| Evidence isolation | Existing security/governance report inventory and hashes and simulated CI command-file destinations unchanged. |
+| Live state | **NOT REPLAYED**: no VM access, real Cosign execution, cluster admission, installed-agent update, deployment or service/timer change. Ubuntu verification is operator-reported, not a result of these local tests. |
+
+Reproduce the tests with the existing Python 3.12 dev environment:
+
+```powershell
+python -m pytest tests/test_deployment.py tests/test_kyverno.py -q -p no:cacheprovider
+python -m pytest -q -p no:cacheprovider
+```
+
+Ignored local evidence is under `reports/cosign-compat-validation/`, including
+`validation.json`, `junit.xml`, `pytest.log`, command-file sentinels and check logs.
+See [compatibility and installed-copy procedure](../deployment/README.md#cosign-payload-compatibility)
+and [sanitized diagnostic codes](../k8s/kyverno/README.md#diagnostic-codes).
+Updating the protected installed copy still requires the existing approval and
+check-only procedure; do not delete deployment state or bypass gates. No commit
+or push was performed.

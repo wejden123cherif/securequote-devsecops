@@ -381,7 +381,8 @@ def test_admission_canaries_never_make_live_writes(setup):
 
 
 @pytest.mark.parametrize("fault", [None, "exit", "digest", "empty"])
-def test_cosign_exact_identity_issuer_and_payload(setup, fault):
+@pytest.mark.parametrize("reference", ["bare", "immutable"])
+def test_cosign_exact_identity_issuer_and_payload(setup, fault, reference):
     config, _, _, agent = setup
     release = agent.approve(1001, require_head=True)
     def runner(args, **kwargs):
@@ -389,7 +390,8 @@ def test_cosign_exact_identity_issuer_and_payload(setup, fault):
         assert args[args.index("--certificate-oidc-issuer") + 1] == cd.ISSUER
         assert not any("ignore" in a or "insecure" in a for a in args)
         digest = release["image"].split("@")[1] if fault != "digest" else "sha256:" + "f" * 64
-        signatures = [] if fault == "empty" else [{"critical": {"image": {"docker-manifest-digest": digest}, "identity": {"docker-reference": cd.REGISTRY}}}]
+        identity = cd.REGISTRY if reference == "bare" else release["image"]
+        signatures = [] if fault == "empty" else [{"critical": {"image": {"docker-manifest-digest": digest}, "identity": {"docker-reference": identity}}}]
         return subprocess.CompletedProcess(args, 1 if fault == "exit" else 0, json.dumps(signatures), "PRIVATE-COMMAND-OUTPUT")
     if fault:
         with pytest.raises(cd.DeploymentError, match="SIGNATURE_VERIFICATION_FAILED") as caught:
@@ -397,6 +399,80 @@ def test_cosign_exact_identity_issuer_and_payload(setup, fault):
         assert "PRIVATE" not in str(caught.value)
     else:
         cd.Kubernetes(config, runner).verify_signature(release)
+
+
+SIGNATURE_IMAGE = cd.REGISTRY + "@sha256:" + "a" * 64  # Synthetic, never pulled.
+
+
+def signature_payload(reference=cd.REGISTRY, digest="sha256:" + "a" * 64):
+    return [{"critical": {"identity": {"docker-reference": reference},
+                          "image": {"docker-manifest-digest": digest}}}]
+
+
+@pytest.mark.parametrize("reference", [cd.REGISTRY, SIGNATURE_IMAGE])
+def test_signature_payload_supported_repository_forms(reference):
+    cd.validate_signature_payload(signature_payload(reference), SIGNATURE_IMAGE)
+
+
+@pytest.mark.parametrize("reference", [
+    "ghcr.io/other/securequote-devsecops",
+    "ghcr.io/other/securequote-devsecops@sha256:" + "a" * 64,
+    cd.REGISTRY + "-other",
+    cd.REGISTRY + ":main",
+    cd.REGISTRY + "@sha256:" + "b" * 64,
+])
+def test_signature_payload_rejects_non_exact_reference(reference):
+    with pytest.raises(cd.DeploymentError, match="^SIGNATURE_VERIFICATION_FAILED$"):
+        cd.validate_signature_payload(signature_payload(reference), SIGNATURE_IMAGE)
+
+
+@pytest.mark.parametrize("reference", [cd.REGISTRY, SIGNATURE_IMAGE])
+def test_signature_payload_always_requires_exact_manifest_digest(reference):
+    with pytest.raises(cd.DeploymentError, match="^SIGNATURE_VERIFICATION_FAILED$"):
+        cd.validate_signature_payload(signature_payload(reference, "sha256:" + "b" * 64), SIGNATURE_IMAGE)
+
+
+@pytest.mark.parametrize("payload", [
+    None, [], {}, "not a decoded signature array", False, [None], [False], [[]], [{}],
+    [{"critical": None}], [{"critical": []}], [{"critical": "malformed"}],
+    [{"critical": {}}],
+    [{"critical": {"image": None, "identity": {"docker-reference": cd.REGISTRY}}}],
+    [{"critical": {"image": [], "identity": {"docker-reference": cd.REGISTRY}}}],
+    [{"critical": {"image": {"docker-manifest-digest": "sha256:" + "a" * 64}, "identity": None}}],
+    [{"critical": {"image": {"docker-manifest-digest": "sha256:" + "a" * 64}, "identity": []}}],
+    signature_payload(reference=[]), signature_payload(digest=None),
+])
+def test_empty_or_malformed_signature_payload_is_a_controlled_failure(payload):
+    with pytest.raises(cd.DeploymentError, match="^SIGNATURE_VERIFICATION_FAILED$"):
+        cd.validate_signature_payload(payload, SIGNATURE_IMAGE)
+
+
+@pytest.mark.parametrize("bad_image", [cd.REGISTRY, "example.invalid/image@sha256:" + "a" * 64])
+def test_signature_validator_itself_requires_approved_image(bad_image):
+    with pytest.raises(cd.DeploymentError, match="^INVALID_APPLICATION_IMAGE$"):
+        cd.validate_signature_payload(signature_payload(), bad_image)
+
+
+def test_every_signature_must_match_and_custom_evidence_code_is_preserved():
+    valid = signature_payload(SIGNATURE_IMAGE) + signature_payload()
+    cd.validate_signature_payload(valid, SIGNATURE_IMAGE)
+    with pytest.raises(cd.DeploymentError, match="^RELEASE_SIGNATURE_EVIDENCE_INVALID$"):
+        cd.validate_signature_payload(valid + signature_payload("example.invalid/image"),
+                                      SIGNATURE_IMAGE, code="RELEASE_SIGNATURE_EVIDENCE_INVALID")
+
+
+@pytest.mark.parametrize("reference", ["bare", "immutable"])
+def test_release_artifact_accepts_both_verified_reference_forms(setup, reference):
+    _, api, _, agent = setup
+    artifact = api.artifacts[1001][0]
+    with zipfile.ZipFile(io.BytesIO(api.archives[artifact["id"]])) as source:
+        files = {name: json.loads(source.read(name)) for name in source.namelist() if name != "checksums.json"}
+    image = files["publication.json"]["digest_reference"]
+    files["cosign-verification.json"][0]["critical"]["identity"]["docker-reference"] = cd.REGISTRY if reference == "bare" else image
+    payload = archive(files)
+    api.archives[artifact["id"]] = payload
+    artifact["digest"] = "sha256:" + hashlib.sha256(payload).hexdigest()
+    assert agent.approve(1001, require_head=True)["image"] == image
 
 
 @pytest.mark.parametrize("fault", [None, "ready", "runtime-digest", "health", "privileged", "other-owner"])

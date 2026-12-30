@@ -224,6 +224,36 @@ CD agent's reviewed **check-only** procedure under its dedicated identity in
 RBAC errors, generic webhook outages and PodSecurity denials do not prove Kyverno
 enforcement and cannot satisfy the agent's canaries.
 
+## Diagnostic codes
+
+The admission helper exits **1** on failure and returns JSON with `status`,
+an allowlisted `error` code and a fixed explanatory `message`. A failed negative
+test can additionally include its known `policy` name. Raw exceptions, command
+arguments, stdout/stderr, kubeconfig paths and credentials are not reflected in
+failure reports. Unknown exceptions use `ADMISSION_VALIDATION_FAILED`.
+
+| Code | Meaning / next check |
+| --- | --- |
+| `INVALID_APPLICATION_IMAGE` / `SIGNATURE_ARTIFACT_REJECTED` | Use the exact approved application digest reference from release evidence. |
+| `SIGNATURE_VERIFICATION_FAILED` | Cosign returned failure; inspect signer identity/issuer, signature availability, trust and connectivity locally. |
+| `SIGNATURE_PAYLOAD_INVALID_JSON` | Cosign exited successfully but its output was invalid JSON or contained duplicate keys. |
+| `SIGNATURE_PAYLOAD_MISMATCH` | Verified output was empty/malformed or did not bind every entry to the approved repository/digest. |
+| `SECUREQUOTE_DEPLOYMENT_READ_FAILED` / `DEPLOYMENT_RESPONSE_INVALID_JSON` | Check the trusted context, RBAC, connectivity and API response. |
+| `EXPECTED_EXISTING_SECUREQUOTE_DEPLOYMENT` | The existing named Deployment and resourceVersion are required. |
+| `SIGNED_HARDENED_IMAGE_REJECTED` | The positive dry run failed; inspect policy readiness and admission logs. |
+| `EXPECTED_KYVERNO_DENIAL_NOT_PROVEN` | The negative dry run lacked the required policy-specific Kyverno denial. Generic RBAC/webhook errors do not count. |
+| `COMMAND_TIMEOUT` / `COMMAND_UNAVAILABLE` / `COMMAND_RESPONSE_TOO_LARGE` | Check trusted local tools, connectivity and command limits. |
+| `ADMISSION_FIXTURE_UNAVAILABLE` / `ADMISSION_FIXTURE_INVALID` | Inspect the reviewed local fixture files. |
+| `ADMISSION_VALIDATION_FAILED` | Unexpected failure; investigate locally without publishing exception/credential data. |
+
+The operator reported Cosign **3.1.7** returning the full immutable reference in
+`critical.identity.docker-reference` after successful Ubuntu signature verification.
+The shared validator now accepts that exact form or the bare approved repository,
+while enforcing the exact manifest digest and approved image reference. Certificate
+subject/issuer, cryptographic verification and Kyverno checks are unchanged. This
+fix does not establish successful live admission; rerun the dry-run helper after
+reviewing the corrected checkout.
+
 ## Troubleshooting, maintenance and validation boundaries
 
 ```bash

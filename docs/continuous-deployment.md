@@ -57,6 +57,15 @@ read-only, file-provisioned, and never forwarded to artifact object storage or
 GHCR. Public GHCR uses anonymous pull tokens. Failed network/API/verification
 checks do not become an approved or clean release.
 
+Cosign's verified payload may identify `critical.identity.docker-reference` as
+either the exact approved repository or the exact approved immutable image
+reference. Both are supported; every signature must still match the approved
+manifest digest, and the image argument must pass the existing repository/digest
+validation. The operator observed the full-reference form with Cosign 3.1.7 on
+Ubuntu. The former bare-repository-only check rejected that form after successful
+cryptographic verification; the compatibility fix changes only payload matching,
+not signer trust, verification commands or release eligibility.
+
 ## Local authority and admission
 
 `/opt/securequote-cd` contains administrator-reviewed root-owned code, venv,

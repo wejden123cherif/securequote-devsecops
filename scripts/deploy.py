@@ -267,10 +267,21 @@ def release_evidence(api: GitHub, config: Config, candidate: dict) -> dict:
     return {**candidate, "image": image, "image_id": publication["image_id"], "artifact_id": artifact["id"], "artifact_digest": artifact["digest"]}
 
 
-def validate_signature_payload(signatures, image: str, code="SIGNATURE_VERIFICATION_FAILED") -> None:
-    require(isinstance(signatures, list) and bool(signatures) and all(
-        isinstance(row, dict) and row.get("critical", {}).get("image", {}).get("docker-manifest-digest") == image.split("@")[1]
-        and row.get("critical", {}).get("identity", {}).get("docker-reference") == REGISTRY for row in signatures), code)
+def validate_signature_payload(signatures: object, image: str, code: str = "SIGNATURE_VERIFICATION_FAILED") -> None:
+    """Bind verified Cosign output to the approved repository and manifest digest."""
+    image = approved_image(image)
+    digest = image.split("@")[1]
+    require(isinstance(signatures, list) and bool(signatures), code)
+    for row in signatures:
+        require(isinstance(row, dict), code)
+        critical = row.get("critical")
+        require(isinstance(critical, dict), code)
+        manifest, identity = critical.get("image"), critical.get("identity")
+        # Cosign output may identify either the repository or its full immutable
+        # reference. Both forms must still bind to exactly the approved digest.
+        require(isinstance(manifest, dict) and isinstance(identity, dict)
+                and manifest.get("docker-manifest-digest") == digest
+                and identity.get("docker-reference") in (REGISTRY, image), code)
 
 
 def validate_application_manifest(payload: bytes, release: dict) -> None:

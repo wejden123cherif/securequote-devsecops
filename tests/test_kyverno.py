@@ -4,6 +4,7 @@ from copy import deepcopy
 import json
 from pathlib import Path
 import subprocess
+import sys
 
 import pytest
 import yaml
@@ -107,13 +108,15 @@ def test_errors_or_wrong_denials_do_not_prove_policy(code, message):
         admission.require_denial(completed(code, stderr=message), "require-non-root")
 
 
-def test_live_helper_uses_only_reads_and_server_dry_run_updates():
+@pytest.mark.parametrize("reference", ["bare", "immutable"])
+def test_live_helper_uses_only_reads_and_server_dry_run_updates(reference):
     calls = []
     negatives = list(yaml.safe_load_all((admission.FIXTURES / "negative.yaml").read_text()))
     def runner(args, **kwargs):
         calls.append((args, kwargs))
         if args[0] == "cosign":
-            return completed(stdout=json.dumps([{"critical": {"identity": {"docker-reference": deploy.REGISTRY},
+            identity = deploy.REGISTRY if reference == "bare" else IMAGE
+            return completed(stdout=json.dumps([{"critical": {"identity": {"docker-reference": identity},
                 "image": {"docker-manifest-digest": IMAGE.split("@")[1]}}}]))
         if "get" in args:
             return completed(stdout=json.dumps(live()))
@@ -139,6 +142,60 @@ def test_bad_signature_stops_before_any_kubernetes_call():
     with pytest.raises(ValueError, match="SIGNATURE_VERIFICATION_FAILED"):
         admission.validate(IMAGE, "config", "context", runner=runner)
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("payload,code", [
+    ("not json: PRIVATE-SCANNER-OUTPUT", "SIGNATURE_PAYLOAD_INVALID_JSON"),
+    ('{"duplicate": 1, "duplicate": 2}', "SIGNATURE_PAYLOAD_INVALID_JSON"),
+    ("[]", "SIGNATURE_PAYLOAD_MISMATCH"),
+    ('[{"critical": null}]', "SIGNATURE_PAYLOAD_MISMATCH"),
+])
+def test_helper_reports_payload_errors_before_kubernetes(payload, code):
+    calls = []
+    def runner(args, **kwargs):
+        calls.append(args)
+        return completed(stdout=payload)
+    with pytest.raises((admission.AdmissionError, deploy.DeploymentError), match=code):
+        admission.validate(IMAGE, "config", "context", runner=runner)
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("error,code", [
+    (subprocess.TimeoutExpired(["cosign", "PRIVATE-CREDENTIAL"], 120, output="PRIVATE-OUTPUT"), "COMMAND_TIMEOUT"),
+    (OSError("PRIVATE-PATH"), "COMMAND_UNAVAILABLE"),
+])
+def test_helper_command_errors_use_sanitized_codes(error, code):
+    def runner(args, **kwargs):
+        raise error
+    with pytest.raises(admission.AdmissionError, match="^" + code + "$") as caught:
+        admission.validate(IMAGE, "config", "context", runner=runner)
+    assert "PRIVATE" not in json.dumps(admission.failure_report(caught.value))
+
+
+@pytest.mark.parametrize("error,code,policy", [
+    (admission.AdmissionError("SIGNATURE_VERIFICATION_FAILED"), "SIGNATURE_VERIFICATION_FAILED", None),
+    (deploy.DeploymentError("SIGNATURE_PAYLOAD_MISMATCH"), "SIGNATURE_PAYLOAD_MISMATCH", None),
+    (deploy.DeploymentError("INVALID_APPLICATION_IMAGE"), "INVALID_APPLICATION_IMAGE", None),
+    (admission.AdmissionError("SIGNED_HARDENED_IMAGE_REJECTED"), "SIGNED_HARDENED_IMAGE_REJECTED", None),
+    (admission.AdmissionError("EXPECTED_KYVERNO_DENIAL_NOT_PROVEN", "require-non-root"), "EXPECTED_KYVERNO_DENIAL_NOT_PROVEN", "require-non-root"),
+    (admission.AdmissionError("EXPECTED_KYVERNO_DENIAL_NOT_PROVEN", "PRIVATE-CREDENTIAL"), "EXPECTED_KYVERNO_DENIAL_NOT_PROVEN", None),
+    (admission.AdmissionError("PRIVATE-CREDENTIAL"), "ADMISSION_VALIDATION_FAILED", None),
+    (deploy.DeploymentError("PRIVATE-CREDENTIAL"), "ADMISSION_VALIDATION_FAILED", None),
+    (ValueError("PRIVATE-CREDENTIAL"), "ADMISSION_VALIDATION_FAILED", None),
+    (KeyError("PRIVATE-CREDENTIAL"), "ADMISSION_VALIDATION_FAILED", None),
+])
+def test_cli_diagnostics_only_expose_allowlisted_codes(monkeypatch, capsys, error, code, policy):
+    def fail(*args, **kwargs):
+        raise error
+    monkeypatch.setattr(admission, "validate", fail)
+    monkeypatch.setattr(sys, "argv", ["admission", "--image", IMAGE,
+        "--kubeconfig", "PRIVATE-CONFIG-PATH", "--context", "PRIVATE-CONTEXT"])
+    assert admission.main() == 1
+    captured = capsys.readouterr()
+    assert "PRIVATE" not in captured.out + captured.err
+    report = json.loads(captured.out)
+    assert report == {"status": "FAIL", "error": code, "message": admission.ERROR_MESSAGES[code],
+                      **({"policy": policy} if policy else {})}
 
 
 def test_five_fixtures_match_the_unchanged_agents_real_canaries(tmp_path):

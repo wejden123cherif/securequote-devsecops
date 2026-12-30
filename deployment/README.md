@@ -273,6 +273,42 @@ runtime exposes only a config ID: that is not proof of the approved manifest
 digest, so deployment fails for investigation. Health proxy access depends on
 the VM API/networking; do not add broad exec or cluster-admin permissions.
 
+## Cosign payload compatibility
+
+During Ubuntu validation, the operator reported that **Cosign 3.1.7** successfully
+verified the approved image but returned its full `repository@sha256:digest` in
+`critical.identity.docker-reference`. The original local payload check accepted
+only the bare repository, so it rejected otherwise verified output before CD
+could continue. This was a local output-compatibility bug, not evidence that
+cryptographic verification or Kyverno admission had failed.
+
+`validate_signature_payload()` now accepts **only** the exact approved repository
+or the exact approved immutable image reference. It first validates the approved
+image reference and still requires an exact `critical.image.docker-manifest-digest`
+match in **every** signature entry. Empty or malformed structures fail with a
+controlled error. Certificate subject, OIDC issuer, Cosign execution/exit checks,
+release evidence association and all deployment/security gates are unchanged.
+
+The same validator checks archived release evidence, fresh agent verification and
+the manual admission helper. Regression tests cover both representations through
+these paths, wrong repositories/digests and malformed payloads. The helper now
+distinguishes verification failure from `SIGNATURE_PAYLOAD_INVALID_JSON` and
+`SIGNATURE_PAYLOAD_MISMATCH`, using sanitized allowlisted diagnostics. See the
+[admission diagnostic reference](../k8s/kyverno/README.md#diagnostic-codes).
+
+Changing the checkout does not update the protected installed
+`/opt/securequote-cd/deploy.py`. Updating that reviewed copy, running check-only and
+re-enabling a timer require the existing operator/approval procedure; preserve
+state and credentials. No installed copy, service or cluster was changed here.
+The operator's successful Cosign verification has not been independently replayed
+by these local mocked tests, nor does it establish a successful deployment.
+
+Local regression validation on **2026-12-30**: **449 tests passed** (54 added
+cases/parameter combinations), including a focused **142-test** CD/admission run.
+Actionlint, dependency consistency and governance-document checks passed. See
+[validation evidence](../security/local-validation.md#cosign-payload-compatibility-fix--2026-12-30)
+for the boundary between local tests and the operator-reported live observation.
+
 ## Uninstall after review
 
 Disable the timer and let active work finish first. Remove only the installed
