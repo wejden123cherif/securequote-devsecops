@@ -1,0 +1,914 @@
+# Structural tests only; synthetic zero digests do not identify real signed images.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: positive-deployment
+  namespace: securequote
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: securequote
+      app.kubernetes.io/part-of: securequote
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: securequote
+        app.kubernetes.io/part-of: securequote
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - image: ghcr.io/wejden123cherif/securequote-devsecops@sha256:0000000000000000000000000000000000000000000000000000000000000000
+        name: securequote
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          privileged: false
+          readOnlyRootFilesystem: true
+      securityContext:
+        runAsGroup: 10001
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: positive-pod
+  namespace: securequote
+spec:
+  automountServiceAccountToken: false
+  containers:
+  - image: ghcr.io/wejden123cherif/securequote-devsecops@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    name: securequote
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+      privileged: false
+      readOnlyRootFilesystem: true
+  securityContext:
+    runAsGroup: 10001
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile:
+      type: RuntimeDefault
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: root-deployment
+  namespace: securequote
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: securequote
+      app.kubernetes.io/part-of: securequote
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: securequote
+        app.kubernetes.io/part-of: securequote
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - image: ghcr.io/wejden123cherif/securequote-devsecops@sha256:0000000000000000000000000000000000000000000000000000000000000000
+        name: securequote
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          privileged: false
+          readOnlyRootFilesystem: true
+      securityContext:
+        runAsGroup: 10001
+        runAsNonRoot: false
+        runAsUser: 0
+        seccompProfile:
+          type: RuntimeDefault
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: root-pod
+  namespace: securequote
+spec:
+  automountServiceAccountToken: false
+  containers:
+  - image: ghcr.io/wejden123cherif/securequote-devsecops@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    name: securequote
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+      privileged: false
+      readOnlyRootFilesystem: true
+  securityContext:
+    runAsGroup: 10001
+    runAsNonRoot: false
+    runAsUser: 0
+    seccompProfile:
+      type: RuntimeDefault
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: container-root-deployment
+  namespace: securequote
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: securequote
+      app.kubernetes.io/part-of: securequote
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: securequote
+        app.kubernetes.io/part-of: securequote
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - image: ghcr.io/wejden123cherif/securequote-devsecops@sha256:0000000000000000000000000000000000000000000000000000000000000000
+        name: securequote
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          privileged: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: false
+          runAsUser: 0
+      securityContext:
+        runAsGroup: 10001
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: container-root-pod
+  namespace: securequote
+spec:
+  automountServiceAccountToken: false
+  containers:
+  - image: ghcr.io/wejden123cherif/securequote-devsecops@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    name: securequote
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+      privileged: false
+      readOnlyRootFilesystem: true
+      runAsNonRoot: false
+      runAsUser: 0
+  securityContext:
+    runAsGroup: 10001
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile:
+      type: RuntimeDefault
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: privileged-deployment
+  namespace: securequote
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: securequote
+      app.kubernetes.io/part-of: securequote
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: securequote
+        app.kubernetes.io/part-of: securequote
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - image: ghcr.io/wejden123cherif/securequote-devsecops@sha256:0000000000000000000000000000000000000000000000000000000000000000
+        name: securequote
+        securityContext:
+          allowPrivilegeEscalation: true
+          capabilities:
+            drop:
+            - ALL
+          privileged: true
+          readOnlyRootFilesystem: true
+      securityContext:
+        runAsGroup: 10001
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: privileged-pod
+  namespace: securequote
+spec:
+  automountServiceAccountToken: false
+  containers:
+  - image: ghcr.io/wejden123cherif/securequote-devsecops@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    name: securequote
+    securityContext:
+      allowPrivilegeEscalation: true
+      capabilities:
+        drop:
+        - ALL
+      privileged: true
+      readOnlyRootFilesystem: true
+  securityContext:
+    runAsGroup: 10001
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile:
+      type: RuntimeDefault
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: escalation-deployment
+  namespace: securequote
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: securequote
+      app.kubernetes.io/part-of: securequote
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: securequote
+        app.kubernetes.io/part-of: securequote
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - image: ghcr.io/wejden123cherif/securequote-devsecops@sha256:0000000000000000000000000000000000000000000000000000000000000000
+        name: securequote
+        securityContext:
+          allowPrivilegeEscalation: true
+          capabilities:
+            drop:
+            - ALL
+          privileged: false
+          readOnlyRootFilesystem: true
+      securityContext:
+        runAsGroup: 10001
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: escalation-pod
+  namespace: securequote
+spec:
+  automountServiceAccountToken: false
+  containers:
+  - image: ghcr.io/wejden123cherif/securequote-devsecops@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    name: securequote
+    securityContext:
+      allowPrivilegeEscalation: true
+      capabilities:
+        drop:
+        - ALL
+      privileged: false
+      readOnlyRootFilesystem: true
+  securityContext:
+    runAsGroup: 10001
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile:
+      type: RuntimeDefault
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: capabilities-deployment
+  namespace: securequote
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: securequote
+      app.kubernetes.io/part-of: securequote
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: securequote
+        app.kubernetes.io/part-of: securequote
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - image: ghcr.io/wejden123cherif/securequote-devsecops@sha256:0000000000000000000000000000000000000000000000000000000000000000
+        name: securequote
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            add:
+            - NET_ADMIN
+            drop:
+            - ALL
+          privileged: false
+          readOnlyRootFilesystem: true
+      securityContext:
+        runAsGroup: 10001
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: capabilities-pod
+  namespace: securequote
+spec:
+  automountServiceAccountToken: false
+  containers:
+  - image: ghcr.io/wejden123cherif/securequote-devsecops@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    name: securequote
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        add:
+        - NET_ADMIN
+        drop:
+        - ALL
+      privileged: false
+      readOnlyRootFilesystem: true
+  securityContext:
+    runAsGroup: 10001
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile:
+      type: RuntimeDefault
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: seccomp-deployment
+  namespace: securequote
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: securequote
+      app.kubernetes.io/part-of: securequote
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: securequote
+        app.kubernetes.io/part-of: securequote
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - image: ghcr.io/wejden123cherif/securequote-devsecops@sha256:0000000000000000000000000000000000000000000000000000000000000000
+        name: securequote
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          privileged: false
+          readOnlyRootFilesystem: true
+          seccompProfile:
+            type: Unconfined
+      securityContext:
+        runAsGroup: 10001
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: seccomp-pod
+  namespace: securequote
+spec:
+  automountServiceAccountToken: false
+  containers:
+  - image: ghcr.io/wejden123cherif/securequote-devsecops@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    name: securequote
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+      privileged: false
+      readOnlyRootFilesystem: true
+      seccompProfile:
+        type: Unconfined
+  securityContext:
+    runAsGroup: 10001
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile:
+      type: RuntimeDefault
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: mutable-tag-deployment
+  namespace: securequote
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: securequote
+      app.kubernetes.io/part-of: securequote
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: securequote
+        app.kubernetes.io/part-of: securequote
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - image: ghcr.io/wejden123cherif/securequote-devsecops:admission-canary-not-for-deployment
+        name: securequote
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          privileged: false
+          readOnlyRootFilesystem: true
+      securityContext:
+        runAsGroup: 10001
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: mutable-tag-pod
+  namespace: securequote
+spec:
+  automountServiceAccountToken: false
+  containers:
+  - image: ghcr.io/wejden123cherif/securequote-devsecops:admission-canary-not-for-deployment
+    name: securequote
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+      privileged: false
+      readOnlyRootFilesystem: true
+  securityContext:
+    runAsGroup: 10001
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile:
+      type: RuntimeDefault
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: untrusted-image-deployment
+  namespace: securequote
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: securequote
+      app.kubernetes.io/part-of: securequote
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: securequote
+        app.kubernetes.io/part-of: securequote
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - image: example.invalid/securequote@sha256:0000000000000000000000000000000000000000000000000000000000000000
+        name: securequote
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          privileged: false
+          readOnlyRootFilesystem: true
+      securityContext:
+        runAsGroup: 10001
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: untrusted-image-pod
+  namespace: securequote
+spec:
+  automountServiceAccountToken: false
+  containers:
+  - image: example.invalid/securequote@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    name: securequote
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+      privileged: false
+      readOnlyRootFilesystem: true
+  securityContext:
+    runAsGroup: 10001
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile:
+      type: RuntimeDefault
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: init-root-deployment
+  namespace: securequote
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: securequote
+      app.kubernetes.io/part-of: securequote
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: securequote
+        app.kubernetes.io/part-of: securequote
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - image: ghcr.io/wejden123cherif/securequote-devsecops@sha256:0000000000000000000000000000000000000000000000000000000000000000
+        name: securequote
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities: &id001
+            drop:
+            - ALL
+          privileged: false
+          readOnlyRootFilesystem: true
+      initContainers:
+      - image: ghcr.io/wejden123cherif/securequote-devsecops@sha256:0000000000000000000000000000000000000000000000000000000000000000
+        imagePullPolicy: IfNotPresent
+        name: init
+        ports:
+        - containerPort: 8000
+          name: http
+          protocol: TCP
+        resources:
+          limits:
+            cpu: 500m
+            memory: 256Mi
+          requests:
+            cpu: 100m
+            memory: 128Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities: *id001
+          privileged: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: false
+          runAsUser: 0
+      securityContext:
+        runAsGroup: 10001
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: init-root-pod
+  namespace: securequote
+spec:
+  automountServiceAccountToken: false
+  containers:
+  - image: ghcr.io/wejden123cherif/securequote-devsecops@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    name: securequote
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities: &id001
+        drop:
+        - ALL
+      privileged: false
+      readOnlyRootFilesystem: true
+  initContainers:
+  - image: ghcr.io/wejden123cherif/securequote-devsecops@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    imagePullPolicy: IfNotPresent
+    name: init
+    ports:
+    - containerPort: 8000
+      name: http
+      protocol: TCP
+    resources:
+      limits:
+        cpu: 500m
+        memory: 256Mi
+      requests:
+        cpu: 100m
+        memory: 128Mi
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities: *id001
+      privileged: false
+      readOnlyRootFilesystem: true
+      runAsNonRoot: false
+      runAsUser: 0
+  securityContext:
+    runAsGroup: 10001
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile:
+      type: RuntimeDefault
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: ephemeral-root
+  namespace: securequote
+spec:
+  automountServiceAccountToken: false
+  containers:
+  - image: ghcr.io/wejden123cherif/securequote-devsecops@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    name: securequote
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities: &id001
+        drop:
+        - ALL
+      privileged: false
+      readOnlyRootFilesystem: true
+  securityContext:
+    runAsGroup: 10001
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  ephemeralContainers:
+  - image: ghcr.io/wejden123cherif/securequote-devsecops@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    name: debug
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities: *id001
+      privileged: false
+      readOnlyRootFilesystem: true
+      runAsUser: 0
+      runAsNonRoot: false
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: init-capabilities
+  namespace: securequote
+spec:
+  automountServiceAccountToken: false
+  containers:
+  - image: ghcr.io/wejden123cherif/securequote-devsecops@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    name: securequote
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+      privileged: false
+      readOnlyRootFilesystem: true
+  securityContext:
+    runAsGroup: 10001
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  initContainers:
+  - image: ghcr.io/wejden123cherif/securequote-devsecops@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    name: init
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: []
+      privileged: false
+      readOnlyRootFilesystem: true
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: tag-and-digest
+  namespace: securequote
+spec:
+  automountServiceAccountToken: false
+  containers:
+  - image: ghcr.io/wejden123cherif/securequote-devsecops:mutable@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    name: securequote
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+      privileged: false
+      readOnlyRootFilesystem: true
+  securityContext:
+    runAsGroup: 10001
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile:
+      type: RuntimeDefault
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: registry-prefix
+  namespace: securequote
+spec:
+  automountServiceAccountToken: false
+  containers:
+  - image: ghcr.io/wejden123cherif/securequote-devsecops-evil@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    name: securequote
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+      privileged: false
+      readOnlyRootFilesystem: true
+  securityContext:
+    runAsGroup: 10001
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile:
+      type: RuntimeDefault
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: outside-vulnbank
+  namespace: vulnbank
+spec:
+  automountServiceAccountToken: false
+  containers:
+  - image: ghcr.io/wejden123cherif/securequote-devsecops@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    name: securequote
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+      privileged: false
+      readOnlyRootFilesystem: true
+  securityContext:
+    runAsGroup: 10001
+    runAsNonRoot: false
+    runAsUser: 0
+    seccompProfile:
+      type: RuntimeDefault
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: outside-monitoring
+  namespace: monitoring
+spec:
+  automountServiceAccountToken: false
+  containers:
+  - image: ghcr.io/wejden123cherif/securequote-devsecops@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    name: securequote
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+      privileged: false
+      readOnlyRootFilesystem: true
+  securityContext:
+    runAsGroup: 10001
+    runAsNonRoot: false
+    runAsUser: 0
+    seccompProfile:
+      type: RuntimeDefault
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  name: outside-kube-system
+  namespace: kube-system
+spec:
+  automountServiceAccountToken: false
+  containers:
+  - image: ghcr.io/wejden123cherif/securequote-devsecops@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    name: securequote
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+      privileged: false
+      readOnlyRootFilesystem: true
+  securityContext:
+    runAsGroup: 10001
+    runAsNonRoot: false
+    runAsUser: 0
+    seccompProfile:
+      type: RuntimeDefault

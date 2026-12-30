@@ -1,0 +1,87 @@
+# No tag mutation, identity wildcards, verification bypass or registry credentials.
+apiVersion: policies.kyverno.io/v1
+kind: NamespacedImageValidatingPolicy
+metadata:
+  name: verify-image-signature
+  namespace: securequote
+spec:
+  validationActions:
+  - Deny
+  failurePolicy: Fail
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: false
+  webhookConfiguration:
+    timeoutSeconds: 20
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: securequote
+    resourceRules:
+    - apiGroups:
+      - ''
+      apiVersions:
+      - v1
+      operations:
+      - CREATE
+      - UPDATE
+      resources:
+      - pods
+      - pods/ephemeralcontainers
+      - replicationcontrollers
+    - apiGroups:
+      - apps
+      apiVersions:
+      - v1
+      operations:
+      - CREATE
+      - UPDATE
+      resources:
+      - deployments
+      - replicasets
+      - statefulsets
+      - daemonsets
+    - apiGroups:
+      - batch
+      apiVersions:
+      - v1
+      operations:
+      - CREATE
+      - UPDATE
+      resources:
+      - jobs
+      - cronjobs
+  validations:
+  - expression: |-
+      images.application.all(image, verifyImageSignatures(image, [attestors.github]) > 0)
+    message: 'verify-image-signature: every image must be signed by the trusted main-branch workflow.'
+  matchConditions:
+  - name: only-immutable-approved-references
+    expression: |-
+      [object.kind == 'Pod' ? object.spec : object.kind == 'CronJob' ? object.spec.jobTemplate.spec.template.spec : object.spec.template.spec].all(pod,
+        (pod.containers + pod.?initContainers.orValue([]) + pod.?ephemeralContainers.orValue([])).all(c,
+          c.image.matches('^ghcr[.]io/wejden123cherif/securequote-devsecops@sha256:[0-9a-f]{64}$')))
+  images:
+  - name: application
+    expression: |-
+      [object.kind == 'Pod' ? object.spec : object.kind == 'CronJob' ? object.spec.jobTemplate.spec.template.spec : object.spec.template.spec].map(pod,
+        (pod.containers + pod.?initContainers.orValue([]) + pod.?ephemeralContainers.orValue([])).map(c, c.image))[0]
+  matchImageReferences:
+  - glob: ghcr.io/wejden123cherif/securequote-devsecops@sha256:*
+  validationConfigurations:
+    mutateDigest: false
+    required: true
+    verifyDigest: true
+  attestors:
+  - name: github
+    cosign:
+      keyless:
+        identities:
+        - subject: https://github.com/wejden123cherif/securequote-devsecops/.github/workflows/devsecops.yml@refs/heads/main
+          issuer: https://token.actions.githubusercontent.com
+      ctlog:
+        url: https://rekor.sigstore.dev
+        insecureIgnoreTlog: false
+        insecureIgnoreSCT: false

@@ -4,6 +4,10 @@ Manual deployment to the existing Ubuntu VM's single-node Minikube only. Run
 commands from the repository root. Nothing here builds an image, installs a CNI,
 configures a runner, changes CI or deploys automatically.
 
+The separate [Kyverno phase](kyverno/README.md) adds reviewed namespace-scoped
+admission controls and signed-image dry-run tests. Follow its approval checkpoints
+before installing a controller or enabling enforcement.
+
 ## Files and design
 
 | File | Purpose |
@@ -269,9 +273,11 @@ uses it. Do not use `minikube delete`, restart the cluster or delete other workl
 ## Validation and later phases
 
 Authoring-time validation and remaining unverified items are reported below.
-Future phases may add Kyverno admission/signature rules, Falco runtime detection,
-monitoring and approved CD integration. None is implemented or enforced here;
-manual Cosign verification is not an admission controller. Existing governance
+Kyverno admission/signature files are now prepared in [kyverno/](kyverno/README.md),
+and local pull-based CD in [deployment/](../deployment/README.md), with separate
+installation/approval requirements. Live enforcement/deployment is unverified.
+Falco runtime detection and monitoring remain separate phases; manual Cosign
+verification is not an admission controller. Existing governance
 catalogs remain unchanged and do not attest that this workload is deployed.
 
 Local checks on 2026-12-29: all four YAML documents passed strict validation

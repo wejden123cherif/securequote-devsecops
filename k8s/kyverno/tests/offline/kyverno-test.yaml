@@ -1,0 +1,222 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: securequote-structural-admission
+policies:
+- ../../policies/require-non-root.yaml
+- ../../policies/disallow-privileged.yaml
+- ../../policies/require-image-digest.yaml
+- ../../policies/restrict-registries.yaml
+resources:
+- resources.yaml
+results:
+- policy: securequote/require-non-root
+  kind: Deployment
+  isValidatingPolicy: true
+  resources:
+  - positive-deployment
+  - privileged-deployment
+  - escalation-deployment
+  - capabilities-deployment
+  - seccomp-deployment
+  - mutable-tag-deployment
+  - untrusted-image-deployment
+  result: pass
+- policy: securequote/disallow-privileged
+  kind: Deployment
+  isValidatingPolicy: true
+  resources:
+  - positive-deployment
+  - root-deployment
+  - container-root-deployment
+  - mutable-tag-deployment
+  - untrusted-image-deployment
+  - init-root-deployment
+  result: pass
+- policy: securequote/require-image-digest
+  kind: Deployment
+  isValidatingPolicy: true
+  resources:
+  - positive-deployment
+  - root-deployment
+  - container-root-deployment
+  - privileged-deployment
+  - escalation-deployment
+  - capabilities-deployment
+  - seccomp-deployment
+  - untrusted-image-deployment
+  - init-root-deployment
+  result: pass
+- policy: securequote/restrict-registries
+  kind: Deployment
+  isValidatingPolicy: true
+  resources:
+  - positive-deployment
+  - root-deployment
+  - container-root-deployment
+  - privileged-deployment
+  - escalation-deployment
+  - capabilities-deployment
+  - seccomp-deployment
+  - mutable-tag-deployment
+  - init-root-deployment
+  result: pass
+- policy: securequote/require-non-root
+  kind: Pod
+  isValidatingPolicy: true
+  resources:
+  - positive-pod
+  - privileged-pod
+  - escalation-pod
+  - capabilities-pod
+  - seccomp-pod
+  - mutable-tag-pod
+  - untrusted-image-pod
+  - init-capabilities
+  - tag-and-digest
+  - registry-prefix
+  result: pass
+- policy: securequote/disallow-privileged
+  kind: Pod
+  isValidatingPolicy: true
+  resources:
+  - positive-pod
+  - root-pod
+  - container-root-pod
+  - mutable-tag-pod
+  - untrusted-image-pod
+  - init-root-pod
+  - ephemeral-root
+  - tag-and-digest
+  - registry-prefix
+  result: pass
+- policy: securequote/require-image-digest
+  kind: Pod
+  isValidatingPolicy: true
+  resources:
+  - positive-pod
+  - root-pod
+  - container-root-pod
+  - privileged-pod
+  - escalation-pod
+  - capabilities-pod
+  - seccomp-pod
+  - untrusted-image-pod
+  - init-root-pod
+  - ephemeral-root
+  - init-capabilities
+  - registry-prefix
+  result: pass
+- policy: securequote/restrict-registries
+  kind: Pod
+  isValidatingPolicy: true
+  resources:
+  - positive-pod
+  - root-pod
+  - container-root-pod
+  - privileged-pod
+  - escalation-pod
+  - capabilities-pod
+  - seccomp-pod
+  - mutable-tag-pod
+  - init-root-pod
+  - ephemeral-root
+  - init-capabilities
+  - tag-and-digest
+  result: pass
+- policy: securequote/require-non-root
+  kind: Deployment
+  isValidatingPolicy: true
+  resources:
+  - root-deployment
+  - container-root-deployment
+  - init-root-deployment
+  result: fail
+- policy: securequote/require-non-root
+  kind: Pod
+  isValidatingPolicy: true
+  resources:
+  - root-pod
+  - container-root-pod
+  - init-root-pod
+  - ephemeral-root
+  result: fail
+- policy: securequote/disallow-privileged
+  kind: Deployment
+  isValidatingPolicy: true
+  resources:
+  - privileged-deployment
+  - escalation-deployment
+  - capabilities-deployment
+  - seccomp-deployment
+  result: fail
+- policy: securequote/disallow-privileged
+  kind: Pod
+  isValidatingPolicy: true
+  resources:
+  - privileged-pod
+  - escalation-pod
+  - capabilities-pod
+  - seccomp-pod
+  - init-capabilities
+  result: fail
+- policy: securequote/require-image-digest
+  kind: Deployment
+  isValidatingPolicy: true
+  resources:
+  - mutable-tag-deployment
+  result: fail
+- policy: securequote/require-image-digest
+  kind: Pod
+  isValidatingPolicy: true
+  resources:
+  - mutable-tag-pod
+  - tag-and-digest
+  result: fail
+- policy: securequote/restrict-registries
+  kind: Deployment
+  isValidatingPolicy: true
+  resources:
+  - untrusted-image-deployment
+  result: fail
+- policy: securequote/restrict-registries
+  kind: Pod
+  isValidatingPolicy: true
+  resources:
+  - untrusted-image-pod
+  - registry-prefix
+  result: fail
+- policy: securequote/require-non-root
+  kind: Pod
+  isValidatingPolicy: true
+  resources:
+  - outside-vulnbank
+  - outside-monitoring
+  - outside-kube-system
+  result: skip
+- policy: securequote/disallow-privileged
+  kind: Pod
+  isValidatingPolicy: true
+  resources:
+  - outside-vulnbank
+  - outside-monitoring
+  - outside-kube-system
+  result: skip
+- policy: securequote/require-image-digest
+  kind: Pod
+  isValidatingPolicy: true
+  resources:
+  - outside-vulnbank
+  - outside-monitoring
+  - outside-kube-system
+  result: skip
+- policy: securequote/restrict-registries
+  kind: Pod
+  isValidatingPolicy: true
+  resources:
+  - outside-vulnbank
+  - outside-monitoring
+  - outside-kube-system
+  result: skip
+clusterResources:
+- namespaces.yaml

@@ -4,11 +4,16 @@ The Ubuntu VM polls GitHub; GitHub Actions never receives VM credentials or
 executes jobs on it. No runner or private deployment repository is required.
 See [architecture and trust model](../docs/continuous-deployment.md).
 
+The required admission policies, pinned Helm values and dry-run validation guide
+are in [k8s/kyverno](../k8s/kyverno/README.md). Install and validate them separately
+after approval; authoring policy files alone does not satisfy the CD preflight.
+
 **Nothing has been installed or enabled.** Authoring/tests ran on Windows, not
 the VM. The Ubuntu 24.04/Kubernetes 1.37/containerd/kernel/monitoring details are
-user-reported, not remotely verified. The repository currently contains initial
-Kubernetes manifests but no Kyverno/Falco implementation. Their live installation
-and compatibility cannot be assumed. Existing VM workloads must remain untouched.
+user-reported, not remotely verified. The repository contains initial Kubernetes
+manifests and the separately prepared Kyverno phase. No Falco implementation was
+found locally; live installation/compatibility of either controller is unverified.
+Existing VM workloads must remain untouched.
 
 ## Files and bootstrap boundary
 
@@ -47,7 +52,7 @@ Do not restart Minikube, replace the CNI, reinstall monitoring or alter other
 namespaces. Existing Falco remains separate runtime detection; CD neither installs
 nor claims it. CNI enforcement is still a separate validation requirement.
 
-Required Kyverno contract: applicable Enforce policies named `require-non-root`,
+Required Kyverno contract: applicable Deny/Fail policies named `require-non-root`,
 `disallow-privileged`, `require-image-digest`, `restrict-registries`, and
 `verify-image-signature`, with actual fail-closed webhook behavior and trusted
 SecureQuote signer/issuer. The names must occur in Kyverno's denial response.

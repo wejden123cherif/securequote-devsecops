@@ -1,0 +1,29 @@
+# Offline context only: never apply these existing-namespace fixtures.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: securequote
+  labels:
+    app.kubernetes.io/part-of: securequote
+    kubernetes.io/metadata.name: securequote
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: vulnbank
+  labels:
+    kubernetes.io/metadata.name: vulnbank
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+  labels:
+    kubernetes.io/metadata.name: monitoring
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kube-system
+  labels:
+    kubernetes.io/metadata.name: kube-system

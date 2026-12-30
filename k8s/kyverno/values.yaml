@@ -1,0 +1,47 @@
+# Helm chart 3.10.0 / Kyverno 1.20.0; see versions.json for verified archive pins.
+# A single admission replica fits this local lab; this is not high availability.
+admissionController:
+  replicas: 1
+  container:
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 1000m
+        memory: 512Mi
+
+# This phase needs admission, not generate/cleanup/background reporting controllers.
+backgroundController:
+  enabled: false
+cleanupController:
+  enabled: false
+reportsController:
+  enabled: false
+reportsServer:
+  enabled: false
+grafana:
+  enabled: false
+
+features:
+  forceFailurePolicyIgnore:
+    enabled: false
+  # Keep Kyverno webhook denials: the unchanged CD agent requires their identity.
+  generateValidatingAdmissionPolicy:
+    enabled: false
+  generateMutatingAdmissionPolicy:
+    enabled: false
+  policyExceptions:
+    enabled: false
+
+config:
+  enableDefaultRegistryMutation: false
+  resourceFiltersExclude:
+    - '[ReplicaSet,*,*]'
+    - '[ReplicaSet/?*,*,*]'
+  webhooks:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: securequote
+      matchExpressions: []
+  excludeKyvernoNamespace: true

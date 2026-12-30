@@ -82,6 +82,8 @@ PodSecurity-only denials and unavailable webhooks do not satisfy that contract.
 This observes the applicable admission behavior; it is not a comprehensive audit
 of every Kyverno rule/controller setting, including all init/ephemeral variants.
 Those policies must be installed and tested separately before CD is enabled.
+The implementation and approval-based installation procedure are now available in
+[k8s/kyverno](../k8s/kyverno/README.md); no live enforcement is implied by these files.
 The namespace's initial Service/NetworkPolicy/Deployment remain administrator
 bootstrap. Falco/monitoring are independent and untouched.
 
@@ -140,7 +142,9 @@ has been promoted merely because code or a unit template now exists.
 
 **Actual environment:** Windows development machine. Ubuntu, Kubernetes 1.37,
 containerd, kernel, Prometheus/Grafana and controller installation are user-reported
-and unverified remotely. No Kyverno/Falco implementation was found in this checkout.
+and unverified remotely. Kyverno policy/configuration files are now prepared in
+`k8s/kyverno`; their live installation/enforcement is not verified. No Falco
+implementation was found locally.
 CI release artifacts and signatures have not been exercised through this agent
 against live GitHub/GHCR. A separate read-only public GitHub metadata request
 confirmed the run-path format; that is not a complete release approval or deployment.

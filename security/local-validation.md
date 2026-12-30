@@ -199,3 +199,38 @@ separation, evidence-only consumption, signature/admission gates and rollback.
 Missing live prerequisites are not claimed implemented merely because CD code
 exists. No ISO certification, full DORA compliance or management acceptance is
 claimed. No commit, push, deployment or publication was performed.
+
+## Kyverno admission authoring — 2026-12-30
+
+Added `k8s/kyverno/` with a verified chart/CLI version record, Helm values,
+five namespaced CEL policies, structural fixtures and a manual server-dry-run
+helper. Updated deployment/architecture links; the application, CD agent,
+RBAC/Systemd units, CI workflow, scanner rules and vulnerability exceptions are
+unchanged. The earlier CD inspection's missing-Kyverno observation predates these
+new files. Their presence is not evidence of live enforcement.
+
+| Check | Actual result |
+| --- | --- |
+| Full Pytest suite | **395 passed**, 0 failures/errors/skips, **109.91 seconds** on Windows/Python 3.12.10. Includes 16 new configuration/dry-run-helper tests. |
+| Kyverno CLI | Checksum-verified **1.20.0**, commit `f666af06e9bd310c7e730f1523c0430e90371a89`; **108 structural checks passed** against the actual four validation policies. Includes Pod/Deployment, root overrides, init/ephemeral containers, privilege/capabilities/seccomp, mutable/tag-plus-digest, repository boundaries and namespace exclusions. |
+| Image policy schema | All **five policies** passed the CRD schemas bundled in verified Helm chart **3.10.0**, including unknown-property rejection. No real image signature was verified. |
+| Kubernetes reference schemas | **46 documents** passed official **v1.37.0** OpenAPI validation. The validator recognizes Kubernetes IntOrString semantics; this is not API-server semantic/admission validation. |
+| Helm | Checksum-verified local **4.3.3** lint/render succeeded for chart **3.10.0 / Kyverno 1.20.0**, supplied Kubernetes version **1.37.0**. Rendered configuration has one admission deployment, SecureQuote-only workload selection, native admission-policy generation disabled and no forced failure-policy Ignore. |
+| Canary compatibility | New fixture tests compare the five exact bad specs with the unchanged agent's generated canaries. Pinned upstream handlers preserve policy names for failures/errors; actual API denial wording remains unverified. |
+| Workflow, dependencies, docs | Actionlint **1.7.12**, `pip check`, governance documentation checks, Bash syntax and whitespace checks passed. |
+| Evidence isolation | Existing security/governance report inventory and hashes unchanged; simulated CI summary/output/environment destinations unchanged. |
+| VM, signatures and enforcement | **NOT RUN**: no VM connection, Linux CLI execution, real signature verification, server admission, webhook outage test, controller installation, policy application, deployment or timer activation. Kubernetes 1.37.0 on the VM remains user-reported. |
+
+Schema source:
+[Kubernetes v1.37.0 OpenAPI](https://raw.githubusercontent.com/kubernetes/kubernetes/v1.37.0/api/openapi-spec/swagger.json),
+SHA-256 `465276aedf437726de5a6ed23a41b86d78bb0d347edf251a755ae26a93cdd8a6`.
+Ignored evidence: `reports/kyverno-validation/validation.json`, `junit.xml`,
+`pytest.log`, `kyverno-cli.log` and Helm/check logs. The live signature canary's
+zero digest is deliberately nonexistent; its denial must not be described as
+verification of a real unsigned image. The positive signed-image test remains
+pending on Ubuntu after approval.
+
+See [Kyverno installation and validation](../k8s/kyverno/README.md) for exact Ubuntu
+commands and separate installation/enforcement approval checkpoints. No existing
+VulnBank, monitoring, system, CNI or Falco resources were changed. No commit or push
+was performed, and governance operating-effectiveness claims were not promoted.
