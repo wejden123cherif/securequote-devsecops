@@ -1,0 +1,37 @@
+# Administrator bootstrap only. Routine CD cannot create resources or change RBAC.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: securequote-deployer
+  namespace: securequote
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [securequote]
+    verbs: [get, update, watch]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [services, services/proxy]
+    resourceNames: [securequote]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: securequote-deployer
+  namespace: securequote
+subjects:
+  # A separately issued client certificate uses CN=securequote-deployer.
+  # Never copy the administrator's kubeconfig or use system:masters membership.
+  - kind: User
+    name: securequote-deployer
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: securequote-deployer
+  apiGroup: rbac.authorization.k8s.io

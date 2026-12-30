@@ -1,0 +1,43 @@
+[Unit]
+Description=SecureQuote verified local pull-based deployment
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=securequote-cd
+Group=securequote-cd
+WorkingDirectory=/opt/securequote-cd
+# Render these public numeric identity pins during reviewed installation.
+ExecStart=/opt/securequote-cd/venv/bin/python -I -B /opt/securequote-cd/deploy.py --repository-id=REPLACE_WITH_REPOSITORY_ID --workflow-id=REPLACE_WITH_WORKFLOW_ID --kubeconfig=%d/kubeconfig --token-file=%d/github-token
+LoadCredential=kubeconfig:/etc/securequote-cd/kubeconfig
+LoadCredential=github-token:/etc/securequote-cd/github-token
+StateDirectory=securequote-cd
+StateDirectoryMode=0700
+Environment=HOME=/var/lib/securequote-cd
+Environment=PATH=/opt/securequote-cd/bin:/usr/bin
+UMask=0077
+TimeoutStartSec=10min
+# Bounded HTTP retries are in Python; the timer retries later without overlap.
+Restart=no
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/var/lib/securequote-cd
+MemoryMax=512M
+CPUQuota=50%
+TasksMax=64
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=securequote-cd

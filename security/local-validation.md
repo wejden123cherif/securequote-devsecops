@@ -150,3 +150,52 @@ The demonstration dependency remains `langchain-core==0.3.81` as found in HEAD;
 its scan/remediation outcome is not established by these tests. No risk approval,
 organizational certification, full DORA compliance or accepted residual risk is
 claimed. Nothing was committed, pushed, deployed or published automatically.
+
+## Local pull-based CD validation — 2026-12-30
+
+Implemented the Python agent, namespace RBAC template, Systemd oneshot/timer,
+synthetic tests and staged installation/architecture guides. The existing public
+CI workflow, gates, scanner policies, exception records, GHCR publication and
+Cosign signing implementation are unchanged. No runner/private repository,
+controller, cluster permission or persistent service was installed.
+
+| Check | Actual result |
+| --- | --- |
+| Final complete suite | **379 passed**, 0 failed/errors/skipped, in **71.21 seconds**, Python **3.12.10**, Windows. Includes **72 CD cases** in addition to the prior 307 tests. |
+| Previous focused runs | 33 passed initially, then 58 and 69 as validation coverage expanded; final full run includes all 72 CD cases. |
+| CI/test isolation | Full suite launched with synthetic GitHub command-file/token environment. Summary/output/environment sentinels stayed unchanged; pre-existing security/governance evidence inventories/hashes stayed unchanged. |
+| CD success and denial behavior | Mocked success, duplicate skip, stale/high-water/main-head rejection, failed jobs/signatures/admission, interrupted recovery, verified rollback, rejected/unverifiable rollback and external drift tests passed. |
+| Artifact and credential handling | Tests cover exact artifact selection, ZIP paths/symlinks/duplicates/checksums, signature artifacts, OCI association, protected kubeconfig shape, no credential forwarding and sanitized failures. No real credentials were used. |
+| RBAC YAML/schema | Both Role/RoleBinding documents passed official Kubernetes **v1.35.0** reference-schema validation. Not a live v1.37 server/admission/RBAC test. |
+| Systemd/RBAC boundaries | Static assertions passed for namespace scope, allowed verbs/resources, non-root oneshot, credentials, filesystem protection and timer. Linux flock was mocked; native locking/Systemd integration was not executed. |
+| Guide syntax | Ten Bash blocks passed `bash -n`; embedded Python syntax passed. Commands were parsed, not executed. |
+| Existing workflow | Actionlint **1.7.12**, exit 0; workflow bytes unchanged. |
+| Dependencies/catalog/doc whitespace | `pip check`, generated governance-table check and `git diff --check` passed. No dependency pin/catalog/policy changes. |
+| Public API compatibility observation | A separate read-only public GitHub run-metadata request confirmed the bare workflow-path response format. No full agent approval, release artifact download, registry/Cosign verification or deployment was executed live. |
+| VM and controller state | **UNVERIFIED**. Actual host is Windows. Ubuntu/Minikube/Kubernetes 1.37/containerd/kernel/monitoring details are user-reported. No Kyverno/Falco implementation was found in this checkout. |
+| Persistent services, live RBAC and rollout | **NOT EXECUTED**; require explicit approval and actual VM access. Timer remains uninstalled/disabled. |
+
+Reproduction with the existing Python 3.12 dev environment:
+
+```powershell
+python -m pytest -q -p no:cacheprovider
+python -m pytest tests/test_deployment.py -q -p no:cacheprovider
+python -m pip check
+python -m scripts.governance_docs --check
+.venv/ci-bin/actionlint.exe .github/workflows/devsecops.yml
+git diff --check
+```
+
+Ignored local evidence: `reports/deployment-validation/junit.xml`, `pytest.log`,
+`validation.json` and command-file sentinels. The first post-test local schema
+helper used Windows' default text encoding and failed after **379 tests had
+passed**; explicit UTF-8 reading corrected the helper. The final complete
+validation run passed. No implementation failure was ignored or relabeled.
+
+Start with [deployment/README.md](../deployment/README.md) for bootstrap, protected
+credentials, check-only/manual execution, approval checkpoints, disabling and
+uninstalling. [CD architecture](../docs/continuous-deployment.md) explains CI/CD
+separation, evidence-only consumption, signature/admission gates and rollback.
+Missing live prerequisites are not claimed implemented merely because CD code
+exists. No ISO certification, full DORA compliance or management acceptance is
+claimed. No commit, push, deployment or publication was performed.

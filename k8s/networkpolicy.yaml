@@ -1,0 +1,24 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: securequote-isolation
+  namespace: securequote
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: securequote
+      app.kubernetes.io/part-of: securequote
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        # A podSelector alone permits only clients in this policy's namespace.
+        - podSelector:
+            matchLabels:
+              securequote-client: "true"
+      ports:
+        - protocol: TCP
+          port: 8000
+  # The API needs neither DNS nor external connections. Replies are implicit.
+  egress: []

@@ -10,6 +10,12 @@ DevSecOps workflow for validation, signed image delivery and evidence-based
 technical alignment reporting. Start with the [governance guide](docs/governance.md)
 for modeled risks, responsibilities and the implemented/planned boundary.
 
+Local pull-based CD is implemented as a Python oneshot service and 60-second
+Systemd timer, separate from GitHub-hosted CI. See the [CD architecture](docs/continuous-deployment.md)
+and [staged installation guide](deployment/README.md). The service/timer and live
+RBAC are **not installed**; actual VM admission, rollout and rollback validation
+still require review and approval. No self-hosted runner is introduced.
+
 ## Project structure
 
 ```text
