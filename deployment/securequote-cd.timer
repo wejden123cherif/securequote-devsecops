@@ -1,0 +1,13 @@
+[Unit]
+Description=Check SecureQuote approved main releases every 60 seconds
+
+[Timer]
+OnBootSec=60s
+OnUnitActiveSec=60s
+# Also re-arm after a long oneshot that outlasted its next active deadline.
+OnUnitInactiveSec=60s
+AccuracySec=1s
+Unit=securequote-cd.service
+
+[Install]
+WantedBy=timers.target

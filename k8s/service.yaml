@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: securequote
+  namespace: securequote
+  labels:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: securequote
+    app.kubernetes.io/part-of: securequote
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+      protocol: TCP
