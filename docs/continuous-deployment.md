@@ -225,18 +225,17 @@ licensed-edition verification; no certification or full DORA compliance is
 claimed. See [existing mapping](compliance.md). No operating-effectiveness status
 has been promoted merely because code or a unit template now exists.
 
-**Actual environment:** Windows development machine. Ubuntu, Kubernetes 1.37,
-containerd, kernel, Prometheus/Grafana and controller installation are user-reported
-and unverified remotely. Kyverno policy/configuration files are now prepared in
-`k8s/kyverno`; their live installation/enforcement is not verified. No Falco
-implementation was found locally.
-The operator reports live release/signature/admission and rollout success before
-the named-proxy failure. Those reports are not independent validation of this
-change. GitHub Deployment creation/status reporting has not been exercised live
-by this implementation. A separate read-only public GitHub metadata request
-confirmed the run-path format; that is not a complete release approval or deployment.
-Local tests use explicitly synthetic evidence and mocked
-network/commands; Linux locking and Systemd runtime behavior need VM validation.
+**Updated lab observation, 2026-12-30:** direct Ubuntu inspection confirmed
+Kubernetes 1.37.0, containerd 2.3.4, kernel 6.8.0-155-generic, the existing
+Prometheus/Grafana release, Ready Kyverno namespace policies and two ready
+SecureQuote replicas. The sanitized CD journal records the approved image,
+signature/admission/rollout/health PASS and delivered GitHub feedback. This
+monitoring phase did not redeploy the application or alter the agent/state.
+Falco now detects three harmless SecureQuote runtime probes and exposes native
+metrics. See [monitoring](../monitoring/README.md) and
+[actual validation](../security/local-validation.md). These bounded lab checks
+do not independently replay every historical CI/CD operation or prove production
+availability. Local unit tests still use synthetic evidence and mocked commands.
 
 Use [installation and staged approval instructions](../deployment/README.md).
 Before enabling the timer: review code/configuration, validate actual RBAC and

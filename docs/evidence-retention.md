@@ -70,6 +70,17 @@ The compliance aggregator consumes these downloaded artifact directories, writes
 its own manifest, and does not alter the producer reports. Historical evidence
 can be retained for analysis but is explicitly excluded from current PASS results.
 
+## Bounded monitoring history
+
+The later monitoring integration keeps at most 20 sanitized run-attempt
+aggregates from a bounded 30-day window on a 256Mi PVC. Existing Prometheus
+retention remains six hours/300MB; older build comparisons come from real
+artifact snapshots, not historical sample backfilling. Runtime live-test reports
+and checksums stay under ignored `reports/`; dashboard runtime observations
+expire after 24 hours. These mutable local stores are not the external archive
+described below. Review retention, access and backup separately before
+production use; no regulatory retention period is inferred.
+
 ## Planned external archival contract
 
 Before implementation select an authenticated TLS S3-compatible service and

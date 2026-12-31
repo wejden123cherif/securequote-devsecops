@@ -50,7 +50,7 @@ def test_valid_catalog(governance_root: Path) -> None:
     ("risk-register.yml", lambda d: d["risks"][0].pop("owner")),
     ("risk-register.yml", lambda d: d["risks"][0].update(policy_ids=["SEC-999"])),
     ("risk-register.yml", lambda d: d["risks"][0].update(exception_ids=["SQ-EX-MISSING"])),
-    ("risk-register.yml", lambda d: d["risks"][0].update(existing_controls=["CTL-013"])),
+    ("risk-register.yml", lambda d: d["risks"][0].update(existing_controls=["CTL-015"])),
     ("risk-register.yml", lambda d: d["risks"][0].update(treatment_status="accepted")),
     ("risk-register.yml", lambda d: d["risks"][0].update(review_on="2027-02-30")),
     ("controls.yml", lambda d: d["controls"][0].update(risk_ids=["RISK-999"])),

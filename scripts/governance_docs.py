@@ -29,10 +29,11 @@ def tables(root: Path) -> dict[str, str]:
         "docs/risk-management.md": table(["Risk", "Asset / scenario", "Inherent", "Residual (modeled)", "Owner", "Treatment / state", "Review"], [
             [r["id"], r["asset"] + ": " + r["threat_scenario"], r["inherent_score"], r["residual_score"], r["owner"],
              r["treatment"] + " / " + r["treatment_status"], r["review_on"]] for r in risks]),
-        "README.md": table(["Control", "ISO alignment (exact references need licensed verification)", "DORA", "Evidence / boundary"], [
+        "README.md": table(["Control", "ISO/IEC 27001 Annex A / related clauses", "DORA", "Evidence / boundary"], [
             [c["id"] + " " + c["name"], ", ".join(c["iso"]), ", ".join(c["dora"]),
              "; ".join(c["expected_evidence"]) + "; " + c["implementation_status"]] for c in controls if c["id"] in {
-                 "CTL-001", "CTL-002", "CTL-004", "CTL-010", "CTL-011", "CTL-012"}]),
+                 "CTL-001", "CTL-002", "CTL-004", "CTL-010", "CTL-011", "CTL-012",
+                 "CTL-013", "CTL-014", "CTL-016", "CTL-017"}]),
     }
 
 

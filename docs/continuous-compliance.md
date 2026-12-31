@@ -84,21 +84,30 @@ explicit in each record. Missing metrics stay unavailable, not zero. Trivy and
 Grype counts remain separate; CTL-002/003 share one Trivy source and must not be
 summed as unique vulnerabilities. Exceptions remain annotations without waivers.
 
-## Dashboard gap and future aggregation
+## Live dashboard and bounded history
 
-No Grafana configuration/data source or historical evidence store exists to
-extend. Therefore no provisioned dashboard or runnable dashboard instructions
-are supplied in this phase. Starting a second monitoring stack would obscure
-this gap. Future provisioning should use stable control IDs and immutable
-repository/workflow/commit/run/attempt/image identifiers. Retain per-run records,
-deduplicate scanner-specific observations and preserve unavailable values.
+The [monitoring integration](../monitoring/README.md) reuses the actual existing
+Prometheus/Grafana stack. A separate token with repository-scoped read permissions
+retrieves exact GitHub CI artifacts. Archive/producer checksums and run/commit/
+attempt context are validated before counts and control states are exposed.
+Only sanitized aggregates persist; raw findings and credentials do not.
 
-Planned panels: execution states/completeness, blockers and gate history, separate
-Trivy/Grype severities, fixable/unfixed criticals, redacted secret counts, SBOM
-components, Issue/remediation actions, all exception lifecycle states, signature
-verification, admission results, runtime alerts, IaC results and archive status.
-Filter by run, commit, date, branch and environment only when actual data supplies
-those dimensions. Label fixtures as synthetic. Do not fabricate Kubernetes,
-Falco, Checkov or archive results from CI success. Do not advertise an overall ISO
-or DORA compliance percentage. Catalog references aid traceability, not a legal
-assessment. See [retention design](evidence-retention.md) before external storage.
+The dashboard compares real builds by scanner/severity, fixes, exception state,
+gate and control outcome. It reuses this catalog's selected ISO/DORA mappings.
+Missing, expired, skipped, execution-error and informational states stay distinct.
+GitHub Deployments supplies CD outcomes; native Falco counters and explicit
+timestamped runtime snapshots supply runtime evidence. No CI success is used
+to invent Kyverno/Falco execution. Runtime observations expire after 24 hours;
+historical CI catalogs may legitimately retain NOT_RUN for runtime controls.
+
+Up to 20 run-attempt snapshots within 30 days are kept on a PVC. The existing
+Prometheus retention remains six hours/300MB. This is not a long-term immutable
+evidence store; see [retention design](evidence-retention.md). The exporter polls
+every five minutes without deployment authority; its results cannot authorize
+publication, accept risk or change the mandatory gate. Trivy fixable CRITICAL
+findings still block and Grype findings remain informational.
+
+Issue workflow metrics, IaC, an external archive and organization-wide scheduled
+reassessment remain outside this MVP. Do not advertise an overall ISO or DORA
+compliance percentage. See [live validation](../security/local-validation.md)
+and the [demonstration guide](security-monitoring-demo.md).

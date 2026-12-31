@@ -371,3 +371,124 @@ health, check-only, one authorized run, exact GitHub deployment-ID inspection an
 separate timer approval. It preserves certificates/credentials/state and includes
 the Windows-to-main automatic CD demonstration. No new token, runner, cloud
 service, vulnerability suppression or publication permission is introduced.
+
+## 2026-12-30 — Falco and live security/compliance dashboard
+
+This subsequent phase was authorized to install/validate the scoped integration
+on the actual Ubuntu lab VM. The earlier NOT RUN statements above describe
+their own changes, not this later live validation. No commit or push was made.
+
+| Boundary | Actual result |
+| --- | --- |
+| Preflight | Ubuntu 24.04, four CPUs, approximately 5.1Gi RAM, kernel 6.8.0-155-generic, readable BTF, containerd 2.3.4, Minikube Kubernetes 1.37.0. Existing monitoring and Kyverno releases inspected before installation. |
+| Falco installation | Chart 9.2.2, archive SHA256 `b8a1aa984c3d513ab1639be760e6a07a9eb203d4da77a45a1512d382b6d3687d`; Falco 0.45.2, falcoctl 0.14.3, container plugin 0.7.6. DaemonSet 1/1 Ready; modern BPF engine reported by native metrics; no privileged mode or extra host PID setting. |
+| Real runtime test | **PASS**, latest explicit test `20261230T221600Z`: installed rules validated; no-op shell, unexpected `id`, and denied sensitive-file open each generated a matching SecureQuote namespace/pod alert. UID **10001** and application health confirmed; no file contents read/modified. |
+| Monitoring installation | Own `securequote-observability` namespace; exporter 1/1 Ready, actual UID **10001**, PVC Bound, no Kubernetes RBAC or service-account token. New separate read-only GitHub credential installed without displaying contents; no reuse of CD credentials. |
+| Grafana/API validation | **PASS**: dashboard UID `securequote-security`, **30 panels**, actual existing datasource UID `prometheus`; **24/24** panel PromQL queries valid and returning data. Falco and exporter targets UP, no scrape error. All **17** other dashboards still load. API/data validation, not browser visual inspection. |
+| Actual CI history | **9** retained main-push build/attempt records, including failed build **3**; latest build **16**, run **52825373247**. No synthetic runtime/history data. Latest 22 compliance execution records loaded from the actual artifact. |
+| Source-count audit | Independently recounted checksummed scanner JSON for latest run 52825373247 and failed run 52186600729; both match exporter counts. Latest Trivy: CRITICAL **0**, HIGH **55**, MEDIUM **93**, LOW **73**, UNKNOWN **42**. Grype: CRITICAL **2**, HIGH **67**, MEDIUM **106**, LOW **15**, NEGLIGIBLE **55**, UNKNOWN **2**. Grype remains informational. These are build-time observations, not fresh vulnerability scans. |
+| Regression tests | **550 passed**, zero failures/errors/skips, full suite in **145.48 seconds**. Includes **35** new monitoring tests. Subsequent focused tests after dashboard changes: **35 passed**. Unit tests use synthetic fixtures and forbid real network/cluster commands. |
+| Static validation | Actionlint **1.7.12**, Helm lint/render for chart 9.2.2 and Kubernetes 1.37, **15** rendered Kubernetes objects against Kubernetes 1.37 / actual installed ServiceMonitor CRD schemas, Python/embedded syntax, **7** Bash blocks (syntax only), new-guide links, governance catalog/docs, pip check and whitespace checks passed. |
+| Live schemas | Strict server dry-run passed for Falco render and exporter/dashboard resources. Deployment/target/API checks were separately executed live; offline schema checks do not establish runtime detection. |
+| Preservation | Git diff confirms application, requirements, workflow, Docker/Compose, scanner/gate/exception logic, CD agent/RBAC/units, existing application manifests and Kyverno policies unchanged. Existing monitoring/Kyverno Helm revisions remain **1**. SecureQuote remains **2/2** ready, same approved digest, with zero container restarts observed. VulnBank/system workloads were not modified. |
+
+Evidence is ignored, sanitized and preserved under:
+
+- `reports/falco-live/20261230T221600Z/validation.json` and `checksums.json`.
+- `reports/monitoring-live/validation.json` and `checksums.json` (live queries,
+  target status, source archive digests, actual counts and comparison results).
+- `reports/runtime-observability/runtime.json` and `checksums.json` (separate
+  timestamped local CD/admission/Falco observations).
+- `reports/security-monitoring-validation/validation.json`, `junit.xml`,
+  governance output, rendered manifests and individual check logs.
+
+Troubleshooting resolved during implementation:
+
+- Plugin download/signature verification took several minutes; an initial
+  three-minute Helm wait timed out before readiness. The reviewed eight-minute
+  installation bound accommodates the observed startup without disabling checks.
+- A small custom-only ruleset initially missed workload tracking. CRI metadata
+  and explicit process lifecycle syscalls fixed actual namespace attribution.
+  Earlier failed detection reports are retained; host kubectl diagnostic events
+  were never counted as SecureQuote detections.
+- Initial exporter image permissions prevented package traversal, and a Windows
+  CRLF image-tag file was rejected. Directory traversal permissions and LF output
+  were corrected; final image/rollout and UID were verified live.
+- The combined governance artifact contains an ancillary unchecksummed
+  `governance/validation.json`. The exporter discards only that exact unused file,
+  still verifies the authenticated complete archive hash and the consumed
+  compliance producer inventory, and rejects other uncovered files. Regression
+  coverage confirms the discarded file cannot become control evidence.
+- Older artifacts lack newer exception/release metadata. Missing/error states
+  remain visible rather than inventing PASS. Historical compliance NOT_RUN and
+  MISSING_EVIDENCE states are preserved even when separate newer runtime or
+  release evidence exists.
+
+Changed implementation: `k8s/falco/{values.yaml,versions.json,validate.py,
+rules/securequote.yaml,README.md}`; `monitoring/{README.md,__init__.py,render.py,
+install_credential.py,capture_runtime.py,validate.py,exporter/__init__.py,
+exporter/collector.py,exporter/Dockerfile,prometheus/resources.yaml,
+grafana/securequote-dashboard.json}`; `tests/test_security_monitoring.py`.
+`tests/test_governance.py` changes the planned-control rejection fixture to
+still-planned CTL-015 because CTL-013 is now implemented; the validation rule is
+unchanged. Catalog/docs updated: `security/controls.yml`, root README,
+`docs/{governance,compliance,continuous-compliance,continuous-deployment,
+reporting,incident-response,evidence-retention,security-policy,
+statement-of-applicability,security-monitoring-demo}.md` and this record.
+Generated policy/applicability/compliance tables were synchronized.
+Risk scores, exceptions and human approvals were not changed.
+
+Remaining limits: NetworkPolicy enforcement is not verified with the observed
+kindnet CNI; no CNI change was made. Falco has elevated node observation despite
+namespace-scoped rules, and event loss/metadata gaps constrain detection. The
+local exporter image uses a source-derived tag, not the application's signed
+release chain. Existing Prometheus retention remains six hours/300MB; exporter
+history is bounded to 20 aggregates and runtime observations expire after
+24 hours. No immutable archive, production HA, automated containment, screenshot
+capture, independent policy audit or certification is claimed. Reconcile reviewed
+copied VM source files before a future Git pull; no automatic commit/staging/push
+or CD source update was performed. See the [Falco guide](../k8s/falco/README.md),
+[monitoring/access guide](../monitoring/README.md) and
+[screenshot guide](../docs/security-monitoring-demo.md).
+
+## 2026-12-31 — Final repository review
+
+This is a local pre-submission review, not a new hosted CI run or live deployment.
+No commit, push, cluster change or installed-service update was performed.
+
+- **550 tests passed** in 60.48 seconds with Python 3.12.10, with zero failures,
+  errors or skips in the confirmation run. The initial run had 549 passes and
+  one CD recovery/reporting failure (`REPORT_EXECUTION_ERROR`, with a retained
+  uncertain reporting event). Its isolated rerun and the subsequent full suite
+  passed. The cause was not reproduced; the initial failure is preserved rather
+  than claimed fixed. CD logic, reporting safeguards and assertions were unchanged.
+- Gitleaks **8.30.1**: zero findings in the current Git-source snapshot, including
+  untracked deliverables, and the available full Git history. The redacted reports
+  are local evidence, not a guarantee that no secret exists.
+- Hadolint **2.17.0**: both application and exporter Dockerfiles passed, with an
+  empty finding list. Actionlint, Compose configuration, pip consistency,
+  governance catalog/generated documentation, Markdown/Mermaid links and Git
+  whitespace checks passed.
+- Cached pinned Falco chart checksum, Helm lint/render, and **15 rendered objects**
+  against Kubernetes 1.37 OpenAPI and the previously retrieved installed
+  ServiceMonitor schema passed. Python/YAML parsing and **54 Bash blocks** passed
+  syntax checks; installation commands were not executed.
+- Fixed dashboard status mappings being applied to numeric metadata such as
+  attempt `1`. Revision 2 scopes them to `Value` cells in the three status tables.
+  Queries, evidence states and security policies are unchanged. This source
+  correction has not been installed in the lab; screenshots preserve revision 1.
+- Eight original Grafana/Kyverno screenshots are included under
+  `docs/screenshots/`, with byte-for-byte SHA256 comparison to the originals.
+  The retrieved historical 11-check server-dry-run admission report is preserved
+  under `docs/evidence/`. The supplied video link is in the root README; playback,
+  duration and external viewer access were not verified by this review.
+- Generated reports, virtual environments, scanner binaries, local tools and
+  credential files remain ignored. No tracked generated reports or credential
+  files were found. Fetch succeeded; local `main` and `origin/main` matched at
+  review time, before committing these pending changes.
+
+Detailed local results are under `reports/final-review/`, including the original
+and confirmation JUnit reports, Gitleaks reports, Hadolint output and
+`static-validation.json`. Docker Desktop's Linux engine was unavailable: no fresh
+image build, runtime test, vulnerability scan, GHCR publication or Cosign signing
+was performed in this review. The final commit must still pass hosted CI.

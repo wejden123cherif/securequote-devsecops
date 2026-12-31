@@ -1,0 +1,10 @@
+{
+  "chart": "9.2.2",
+  "chart_sha256": "b8a1aa984c3d513ab1639be760e6a07a9eb203d4da77a45a1512d382b6d3687d",
+  "falco": "0.45.2",
+  "falcoctl": "0.14.3",
+  "container_plugin": "0.7.6",
+  "custom_rules": "1.0.0",
+  "upstream_rule_artifacts": "disabled; only reviewed custom rules loaded",
+  "verified_on": "2026-12-30"
+}

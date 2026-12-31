@@ -105,7 +105,9 @@ necessary. The application API tests use in-process HTTPX ASGI transport.
 decisions. `presentation.json` is a separate versioned projection with full
 execution context, stable control IDs, execution/policy fields, evidence
 references and validated blocking findings. It is suitable for future
-consumers, including the downstream technical alignment report. Grafana is absent.
+consumers, including the downstream technical alignment report. A separate
+[read-only monitoring adapter](../monitoring/README.md) now validates actual
+artifacts and provisions a dashboard into the existing Grafana installation.
 Notification action records add safe control/finding identifiers. Publication
 evidence adds explicit progress statuses; publication eligibility is unchanged.
 

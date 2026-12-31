@@ -178,8 +178,8 @@ policies:
   name: Image signing and verification
   objective: Bind an immutable image digest to expected workflow identity
   scope: SecureQuote repository, CI and assessment environment
-  requirement: Record digest and verification JSON. No deployment admission enforcement
-    exists yet.
+  requirement: Record digest and verification JSON. Local CD and Kyverno independently
+    verify the approved workflow identity; historical CI evidence is not a live admission audit.
   enforcement: Cosign OIDC keyless signing and identity/issuer verification
   behavior: blocking
   owner: devsecops-engineer
@@ -240,11 +240,13 @@ policies:
   name: Kubernetes admission
   objective: Reject unauthorized or nonconforming deployments
   scope: SecureQuote repository, CI and assessment environment
-  requirement: No manifests/controller/results found. No deployment enforcement claim.
-  enforcement: Planned Kyverno policy and Kubernetes security contexts
-  behavior: planned
+  requirement: Fail-closed namespace policies and CD admission canaries must pass;
+    controller readiness alone is not proof of enforcement.
+  enforcement: Kyverno namespace policies, signed digest validation and CD admission canaries
+  behavior: blocking
   owner: infrastructure-administrator
-  evidence: Versioned configuration and human review record (execution evidence unavailable)
+  evidence: k8s/kyverno/policies/; reports/kyverno-validation/validation.json;
+    reports/runtime-observability/runtime.json
   review_frequency: Monthly and after material change (proposed human review)
   exception_rules: Document human review; no automatic risk acceptance, no secret
     or Trivy waiver; Grype findings stay informational.
@@ -257,11 +259,13 @@ policies:
   name: Runtime threat detection
   objective: Detect suspicious runtime activity
   scope: SecureQuote repository, CI and assessment environment
-  requirement: No Falco installation, rules or alert evidence found.
-  enforcement: Planned Falco sensor and alert triage
-  behavior: planned
+  requirement: Retain namespace-attributed alerts from harmless runtime validation;
+    alerts require human triage and do not authorize automatic remediation.
+  enforcement: Falco modern eBPF sensor, reviewed SecureQuote rules and native metrics
+  behavior: informational
   owner: security-analyst
-  evidence: Versioned configuration and human review record (execution evidence unavailable)
+  evidence: k8s/falco/versions.json; k8s/falco/rules/securequote.yaml;
+    reports/falco-live/; reports/runtime-observability/runtime.json
   review_frequency: Monthly and after material change (proposed human review)
   exception_rules: Document human review; no automatic risk acceptance, no secret
     or Trivy waiver; Grype findings stay informational.
@@ -310,12 +314,13 @@ policies:
   name: Continuous compliance reporting
   objective: Relate observed controls to risks and selected references
   scope: SecureQuote repository, CI and assessment environment
-  requirement: Per-run report implemented here; historical Grafana data source, dashboard
-    and scheduled reassessment are absent.
-  enforcement: Catalog validation and read-only post-gate report aggregation
+  requirement: Preserve unavailable and failed evidence states in bounded build history;
+    dashboard correspondence is not certification, risk approval or a long-term archive.
+  enforcement: Catalog validation, post-gate reports and read-only artifact exporter to Grafana
   behavior: procedural
   owner: compliance-officer
-  evidence: reports/compliance/compliance-report.json; reports/governance/validation.json
+  evidence: reports/compliance/compliance-report.json; reports/governance/validation.json;
+    reports/monitoring-live/validation.json; monitoring/grafana/securequote-dashboard.json
   review_frequency: Monthly and after material change (proposed human review)
   exception_rules: Document human review; no automatic risk acceptance, no secret
     or Trivy waiver; Grype findings stay informational.
@@ -694,8 +699,8 @@ controls:
   review_requirements: Monthly and on material change; cadence proposed, not scheduled
     automatically
   mechanism: Cosign OIDC keyless signing and identity/issuer verification
-  limitations: Record digest and verification JSON. No deployment admission enforcement
-    exists yet.
+  limitations: CI records digest and verification JSON. Local CD and Kyverno independently
+    verify the approved workflow identity; historical CI evidence is not a live admission audit.
   source:
     job: release
     selectors:
@@ -789,16 +794,19 @@ controls:
   iso_verification: Provisional exact ISO identifiers; manual verification against
     licensed 2022 edition required
   owner: infrastructure-administrator
-  enforcement: planned
+  enforcement: blocking
   expected_evidence:
-  - Versioned configuration and human review record (execution evidence unavailable)
+  - k8s/kyverno/policies/
+  - reports/kyverno-validation/validation.json
+  - reports/runtime-observability/runtime.json
   validation: Revalidate structured producer reports, exact context and SHA256 inventory
     where available; otherwise human review
-  implementation_status: planned
+  implementation_status: implemented
   review_requirements: Monthly and on material change; cadence proposed, not scheduled
     automatically
-  mechanism: Planned Kyverno policy and Kubernetes security contexts
-  limitations: No manifests/controller/results found. No deployment enforcement claim.
+  mechanism: Kyverno namespace policies, signed digest validation and CD admission canaries
+  limitations: Live controller readiness and successful CD canaries observed on the lab VM;
+    not a complete independent admission audit or production operating-effectiveness assessment.
   source: null
 - id: CTL-014
   name: Runtime threat detection
@@ -815,16 +823,21 @@ controls:
   iso_verification: Provisional exact ISO identifiers; manual verification against
     licensed 2022 edition required
   owner: security-analyst
-  enforcement: planned
+  enforcement: informational
   expected_evidence:
-  - Versioned configuration and human review record (execution evidence unavailable)
+  - k8s/falco/versions.json
+  - k8s/falco/rules/securequote.yaml
+  - reports/falco-live/
+  - reports/runtime-observability/runtime.json
   validation: Revalidate structured producer reports, exact context and SHA256 inventory
     where available; otherwise human review
-  implementation_status: planned
+  implementation_status: implemented
   review_requirements: Monthly and on material change; cadence proposed, not scheduled
     automatically
-  mechanism: Planned Falco sensor and alert triage
-  limitations: No Falco installation, rules or alert evidence found.
+  mechanism: Falco modern eBPF sensor, reviewed SecureQuote rules and native metrics
+  limitations: Three harmless namespace-attributed detections validated on the lab VM;
+    node-wide elevated observation, bounded custom rules and possible event drops.
+    Human triage and incident response remain procedural; no automatic containment.
   source: null
 - id: CTL-015
   name: Infrastructure security
@@ -912,14 +925,17 @@ controls:
   expected_evidence:
   - reports/compliance/compliance-report.json
   - reports/governance/validation.json
+  - reports/monitoring-live/validation.json
+  - monitoring/grafana/securequote-dashboard.json
   validation: Revalidate structured producer reports, exact context and SHA256 inventory
     where available; otherwise human review
   implementation_status: partial
   review_requirements: Monthly and on material change; cadence proposed, not scheduled
     automatically
-  mechanism: Catalog validation and read-only post-gate report aggregation
-  limitations: Per-run report implemented here; historical Grafana data source, dashboard
-    and scheduled reassessment are absent.
+  mechanism: Catalog validation, post-gate reports and read-only artifact exporter to Grafana
+  limitations: Bounded retained build snapshots and short existing Prometheus retention;
+    missing artifacts are unavailable, runtime evidence expires, and no immutable archive
+    or organizational reassessment/approval process is established by the dashboard.
   source: null
 - id: CTL-018
   name: Incident response

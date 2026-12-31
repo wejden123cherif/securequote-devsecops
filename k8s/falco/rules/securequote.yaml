@@ -1,0 +1,24 @@
+# Version 1.0.0. No command arguments, environment values or file contents in output.
+- macro: securequote_container
+  condition: container.id != host and k8s.ns.name = securequote
+
+- rule: SecureQuote unexpected shell
+  desc: Shell execution is outside normal Uvicorn and Python health-probe behavior.
+  condition: evt.type in (execve, execveat) and securequote_container and proc.name in (sh, dash, bash, ash, zsh)
+  output: "SecureQuote shell (namespace=%k8s.ns.name pod=%k8s.pod.name container=%container.name process=%proc.name uid=%user.uid)"
+  priority: WARNING
+  tags: [securequote, runtime, shell]
+
+- rule: SecureQuote unexpected executable
+  desc: Python/Uvicorn are expected; other executables require investigation.
+  condition: evt.type in (execve, execveat) and securequote_container and not proc.name in (python, python3, python3.12, uvicorn, sh, dash, bash, ash, zsh)
+  output: "SecureQuote unexpected process (namespace=%k8s.ns.name pod=%k8s.pod.name container=%container.name process=%proc.name uid=%user.uid)"
+  priority: NOTICE
+  tags: [securequote, runtime, process]
+
+- rule: SecureQuote sensitive file attempt
+  desc: Observe successful or denied open attempts against a small sensitive path list.
+  condition: evt.type in (open, openat, openat2) and securequote_container and (fd.name in (/etc/shadow, /etc/gshadow) or evt.arg.name in (/etc/shadow, /etc/gshadow))
+  output: "SecureQuote sensitive file attempt (namespace=%k8s.ns.name pod=%k8s.pod.name container=%container.name process=%proc.name result=%evt.res)"
+  priority: WARNING
+  tags: [securequote, runtime, file]

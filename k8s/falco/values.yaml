@@ -1,0 +1,78 @@
+# Falco 0.45.2 / chart 9.2.2. A kernel sensor, not an application security profile.
+image:
+  tag: "0.45.2"
+driver:
+  kind: modern_ebpf
+  modernEbpf:
+    leastPrivileged: true
+containerSecurityContext:
+  runAsUser: 0
+  privileged: false
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+    add: [BPF, PERFMON, SYS_RESOURCE, SYS_PTRACE]
+resources:
+  requests: {cpu: 100m, memory: 256Mi}
+  limits: {cpu: 500m, memory: 512Mi}
+collectors:
+  kubernetes:
+    enabled: false
+  containerEngine:
+    pluginRef: ghcr.io/falcosecurity/plugins/plugin/container:0.7.6
+    engines:
+      docker: {enabled: false}
+      podman: {enabled: false}
+      cri:
+        enabled: true
+        sockets: [/run/containerd/containerd.sock]
+      lxc: {enabled: false}
+      libvirt_lxc: {enabled: false}
+      bpm: {enabled: false}
+      containerd:
+        enabled: false
+        sockets: [/run/containerd/containerd.sock]
+falcoctl:
+  image: {tag: "0.14.3"}
+  artifact:
+    install:
+      resources:
+        requests: {cpu: 50m, memory: 64Mi}
+        limits: {cpu: 250m, memory: 256Mi}
+      securityContext:
+        privileged: false
+        allowPrivilegeEscalation: false
+        capabilities: {drop: [ALL]}
+    follow: {enabled: false}
+  config:
+    artifact:
+      install:
+        refs: []
+metrics:
+  enabled: true
+  interval: 15s
+  rulesCountersEnabled: true
+  libbpfStatsEnabled: false
+  includeEmptyValues: true
+serviceMonitor:
+  create: true
+  labels: {release: monitoring}
+  interval: 30s
+falco:
+  append_output: []
+  base_syscalls:
+    # Keep process/cgroup state when using a small custom-only ruleset.
+    custom_set: [clone, clone3, fork, vfork, execve, execveat, close, procexit]
+  json_output: true
+  time_format_iso_8601: true
+  # Deliberately load only the reviewed namespace-scoped lab rules below.
+  rules_files: [/etc/falco/rules.d]
+  webserver:
+    enabled: true
+    prometheus_metrics_enabled: true
+customRules: {} # Supplied with --set-file; see README, never install without it.
+falcosidekick: {enabled: false}
+responseActions: {enabled: false}
+grafana:
+  dashboards: {enabled: false}

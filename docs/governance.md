@@ -9,11 +9,15 @@ inventory, privacy assessment, service dependencies and legal applicability revi
 The boundary is this repository, GitHub-hosted CI, local Docker/Compose and
 eligible GHCR/Sigstore delivery. External package/tool publishers and cloud
 services are dependencies, not controlled organizations. The 2026-12-29 audit
-predated the Kubernetes, Kyverno and local-CD additions. Those files now exist;
-the catalog retains its original NOT_RUN verification boundary until reviewed
-operational evidence is assessed. Falco, Terraform, Checkov, Grafana and an
-S3-compatible archive were not found locally. Live VM monitoring is operator
-context, not an audited control in this repository.
+predated the Kubernetes, Kyverno and local-CD additions. On 2026-12-30 the lab
+VM was inspected directly: namespace policies were Ready, the CD journal
+reported a healthy verified deployment, and Falco detected three harmless
+SecureQuote runtime probes. The existing Prometheus/Grafana stack now receives
+a separate read-only security exporter and provisioned dashboard. Historical
+CI reports retain their original execution states; runtime observations are
+separate, timestamped evidence. Terraform/Checkov and an external immutable
+archive remain planned. This bounded technical validation is not an audit of
+organizational operating effectiveness.
 
 ## Repository audit and evidence provenance
 
@@ -26,8 +30,9 @@ context, not an audited control in this repository.
 | Exception handling | Two pending Grype Perl candidates and lifecycle evaluation/tests | Original historical context retained; no approval or fresh advisory assertion |
 | Local evidence | Existing `reports/application`, `reports/secrets`, `reports/static`, partial `reports/container`, `reports/phase4a-inputs`, demo/reporting-validation directories | Mixed historical/local snapshots, not a complete current hosted run; aggregation must verify context and inventory |
 | Governance catalogs and reporting | Added in this phase with local regression tests | New hosted reporting job has not run; see actual validation record |
-| Kubernetes, admission and local CD | Namespace manifests, Kyverno policies, protected polling agent and GitHub Deployments outbox now present | Offline regression tests; operator-reported admission/rollout results, not independently replayed |
-| Runtime sensor, IaC, dashboard, external archive | No corresponding local implementation found | Planned / NOT_RUN |
+| Kubernetes, admission and local CD | Namespace manifests, Ready Kyverno policies, protected polling agent and GitHub Deployments outbox | Live lab controller readiness and sanitized successful CD/admission journal observed; not a complete independent policy audit |
+| Runtime sensor and dashboard | Pinned Falco modern eBPF sensor/custom rules, read-only artifact exporter and Grafana JSON | Three real namespace-attributed detections; live monitoring validation documented separately |
+| IaC and external archive | No corresponding implementation | Planned / NOT_RUN |
 
 Earlier hosted pipeline success is project-owner context, not independently
 retrieved evidence for this change. The deliberately pinned demonstration
@@ -42,7 +47,8 @@ between scanned and delivered images. Availability means detecting broken API
 behavior and constraining runtime resources; this project has no availability
 SLA or recovery-time measurement. Authenticity means verifying the expected
 workflow identity on an immutable image digest; the later CD agent also requires
-Kyverno admission canaries. Actual enforcement needs separately reviewed live evidence.
+Kyverno admission canaries. Current lab observations are bounded evidence, not
+proof of continuous enforcement or production availability.
 
 Technical security implements mechanisms. Governance defines who decides,
 what is required and when it is reviewed. Risk management connects threats,

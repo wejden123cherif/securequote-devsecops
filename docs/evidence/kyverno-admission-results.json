@@ -1,0 +1,63 @@
+{
+  "timestamp": "2026-12-30T15:25:21.819144+00:00",
+  "image": "ghcr.io/wejden123cherif/securequote-devsecops@sha256:221f25efbc43752772e2ad8e7889737b57d572dbbc59239aa368accbeb118480",
+  "context": "minikube",
+  "namespace": "securequote",
+  "mode": "SERVER_DRY_RUN_ONLY",
+  "checks": [
+    {
+      "case": "signed-hardened-image",
+      "result": "PASS"
+    },
+    {
+      "case": "root",
+      "policy": "require-non-root",
+      "result": "PASS"
+    },
+    {
+      "case": "container-root",
+      "policy": "require-non-root",
+      "result": "PASS"
+    },
+    {
+      "case": "privileged",
+      "policy": "disallow-privileged",
+      "result": "PASS"
+    },
+    {
+      "case": "escalation",
+      "policy": "disallow-privileged",
+      "result": "PASS"
+    },
+    {
+      "case": "capabilities",
+      "policy": "disallow-privileged",
+      "result": "PASS"
+    },
+    {
+      "case": "seccomp",
+      "policy": "disallow-privileged",
+      "result": "PASS"
+    },
+    {
+      "case": "mutable-tag",
+      "policy": "require-image-digest",
+      "result": "PASS"
+    },
+    {
+      "case": "untrusted-image",
+      "policy": "restrict-registries",
+      "result": "PASS"
+    },
+    {
+      "case": "missing-signature",
+      "policy": "verify-image-signature",
+      "result": "PASS"
+    },
+    {
+      "case": "init-root",
+      "policy": "require-non-root",
+      "result": "PASS"
+    }
+  ]
+}
