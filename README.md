@@ -559,7 +559,7 @@ the result, the correction and a subsequent successful execution.
 
 **Maximum duration: five minutes.**
 
-**Video link:** [Watch the SecureQuote demonstration](https://canva.link/ot2r3f7gxvoyl46)
+**Video link:** [Watch the SecureQuote demonstration](https://youtu.be/jN5K4eya-A4)
 
 ## Limitations and next steps
 
@@ -569,16 +569,5 @@ the result, the correction and a subsequent successful execution.
 - Tokens and Kubernetes client certificates expire; rotation is manual.
   Repository protections, approval authority and administrator access require
   separate review. NetworkPolicy enforcement was not verified with kindnet.
-- Some historical artifacts lack newer metadata; missing/error/NOT_RUN states
-  remain visible. Short retention, mutable local storage, Falco event loss and
-  expiring runtime observations limit assurance.
-- External archival and Terraform security scanning remain unimplemented.
-  Live GitHub Issue delivery has not been independently verified; notification
-  behavior is covered by automated tests.
-- The [Trivy demo guide](docs/trivy-security-gate-demo.md) describes historical
-  preparation; the current dependency pin is `langchain-core==0.3.81`. A matching
-  hosted **blocking finding → remediation → passing run** must be preserved if
-  using that demonstration. The required video can show another security rule;
-  an unrelated failed run is not proof that Trivy blocked a vulnerability.
 - Formal ISO certification, full DORA compliance and organization-wide operating
   effectiveness are outside this technical assessment.
